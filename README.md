@@ -27,7 +27,7 @@ Then `./gradlew assembleRelease`.
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
 2. `./gradlew assembleRelease`
-3. `gh release create vX.Y.Z app/build/outputs/apk/release/app-release.apk#KettchupTT.apk --title vX.Y.Z --notes "..."`
-   (upload it with the asset name `KettchupTT.apk` so the direct link above keeps working)
+3. Copy `app/build/outputs/apk/release/app-release.apk` to `KettchupTT.apk`, then `gh release create vX.Y.Z KettchupTT.apk --title vX.Y.Z --notes "..."`
+   (the asset must be named `KettchupTT.apk` so the direct link above keeps working)
 
 Every build must be signed with the same key, or Android refuses the update.
