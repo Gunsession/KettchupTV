@@ -1,0 +1,180 @@
+package com.kettchuptv.tv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.kettchuptv.tv.Routes
+import com.kettchuptv.tv.data.Repository
+import com.kettchuptv.tv.data.model.Channel
+import com.kettchuptv.tv.data.model.Movie
+import com.kettchuptv.tv.data.model.VodCategory
+import com.kettchuptv.tv.ui.components.Artwork
+import com.kettchuptv.tv.ui.components.CenterMessage
+import com.kettchuptv.tv.ui.components.FocusTile
+import com.kettchuptv.tv.ui.components.LiveBadge
+import com.kettchuptv.tv.ui.components.LocalCompact
+import com.kettchuptv.tv.ui.components.PrimaryButton
+import com.kettchuptv.tv.ui.components.SecondaryButton
+import com.kettchuptv.tv.ui.components.SectionTitle
+import com.kettchuptv.tv.ui.components.gutter
+import com.kettchuptv.tv.ui.theme.K
+
+private data class HomeData(val channels: List<Channel>, val rows: List<Pair<VodCategory, List<Movie>>>)
+
+/** Where a VOD title opens: series go to the season/episode screen. */
+fun titleRoute(m: Movie) =
+    if (m.isSeries.equals("true", true) || m.isSeries == "1") Routes.series(m.id) else Routes.movie(m.id)
+
+@Composable
+fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> Unit) {
+    var data by remember { mutableStateOf<HomeData?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        runCatching {
+            val channels = runCatching { repo.channels() }.getOrDefault(emptyList())
+            val rows = runCatching { repo.homeRows() }.getOrDefault(emptyList())
+            HomeData(channels, rows)
+        }.onSuccess { data = it }.onFailure { error = "Couldn't load your TV. Try again in a moment." }
+    }
+
+    val d = data
+    val g = gutter
+    when {
+        error != null -> CenterMessage(error!!)
+        d == null -> CenterMessage("Loading…")
+        else -> LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            item {
+                val featured = d.rows.firstOrNull()?.second?.firstOrNull()
+                if (d.channels.isEmpty() && featured != null) FeaturedHero(featured, onOpen = { onNavigate(titleRoute(featured)) }, onSignOut = onSignOut)
+                else Hero(d.channels.firstOrNull(), onWatch = { onNavigate(Routes.LIVE) }, onSignOut = onSignOut)
+            }
+            if (d.channels.isEmpty() && d.rows.isEmpty()) item { CenterMessage("Nothing in your packages yet.") }
+            if (d.channels.isNotEmpty()) item {
+                Column(Modifier.padding(start = g)) {
+                    SectionTitle("On now")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = g)) {
+                        items(d.channels.take(20)) { ch -> ChannelChip(ch) { onNavigate(Routes.LIVE) } }
+                    }
+                }
+            }
+            items(d.rows) { (cat, movies) ->
+                Column(Modifier.padding(start = g)) {
+                    SectionTitle(cat.displayName)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = g)) {
+                        items(movies) { m -> MovieCard(m) { onNavigate(titleRoute(m)) } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hero(channel: Channel?, onWatch: () -> Unit, onSignOut: () -> Unit) {
+    val compact = LocalCompact.current
+    Box(Modifier.fillMaxWidth().height(if (compact) 260.dp else 340.dp).background(K.SurfaceHi)) {
+        Artwork(channel?.iconUrl, channel?.name ?: "Featured", Modifier.fillMaxSize(), tint = Color(0xFF3A1712))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to K.Ground)))
+        // On phones there is no rail, so sign-out lives at the top of Home.
+        if (compact) SecondaryButton("Sign out", onSignOut, Modifier.align(Alignment.TopEnd).padding(12.dp))
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = if (compact) 20.dp else 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LiveBadge("LIVE NOW")
+                channel?.category?.let { Text(it, color = K.TextSoft, style = MaterialTheme.typography.bodyMedium) }
+            }
+            Text(
+                channel?.name ?: "Live TV",
+                style = if (compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,
+                color = K.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 720.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PrimaryButton("Watch live", onWatch)
+                SecondaryButton("TV guide", onWatch)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelChip(ch: Channel, onClick: () -> Unit) {
+    FocusTile(onClick, Modifier.width(170.dp).height(68.dp)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Artwork(ch.iconUrl, ch.name, Modifier.size(40.dp))
+            Text(ch.name, style = MaterialTheme.typography.bodyMedium, color = K.TextSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun MovieCard(m: Movie, modifier: Modifier = Modifier, width: Dp = if (LocalCompact.current) 160.dp else 200.dp, onClick: () -> Unit) {
+    FocusTile(onClick, modifier.width(width)) {
+        Column {
+            Box(Modifier.fillMaxWidth().height(width * 0.56f)) {
+                Artwork(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize())
+            }
+            Text(
+                m.title, style = MaterialTheme.typography.titleMedium, color = K.Text,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeaturedHero(m: Movie, onOpen: () -> Unit, onSignOut: () -> Unit) {
+    val compact = LocalCompact.current
+    Box(Modifier.fillMaxWidth().height(if (compact) 260.dp else 380.dp).background(K.SurfaceHi)) {
+        Artwork(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize(), tint = Color(0xFF3A1712))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to K.Ground)))
+        if (compact) SecondaryButton("Sign out", onSignOut, Modifier.align(Alignment.TopEnd).padding(12.dp))
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = if (compact) 20.dp else 36.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("NEW", style = MaterialTheme.typography.labelMedium, color = K.Accent)
+            Text(m.title, style = if (compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,
+                color = K.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 720.dp))
+            m.description?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = K.TextSoft, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
+            }
+            PrimaryButton("More info", onOpen)
+        }
+    }
+}

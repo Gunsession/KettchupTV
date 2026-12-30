@@ -1,0 +1,107 @@
+package com.kettchuptv.tv.update
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.google.gson.JsonParser
+import com.kettchuptv.tv.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * Self-update from GitHub Releases. Publish a release tagged vX.Y.Z with an asset named
+ * [APK_NAME]; installed apps offer it on next launch. Android always asks the user to confirm.
+ */
+object Updater {
+    const val REPO = "Gunsession/KettchupTV"
+    const val APK_NAME = "KettchupTT.apk"
+
+    data class Release(val version: String, val apkUrl: String, val notes: String)
+
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+
+    /** The latest release if it is newer than this build, otherwise null. Never throws. */
+    suspend fun check(): Release? = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url("https://api.github.com/repos/$REPO/releases/latest")
+                .header("Accept", "application/vnd.github+json").build()
+            http.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@runCatching null
+                val o = JsonParser.parseString(res.body!!.string()).asJsonObject
+                val version = o.get("tag_name").asString.removePrefix("v")
+                if (!isNewer(version, BuildConfig.VERSION_NAME)) return@runCatching null
+                val asset = o.getAsJsonArray("assets").map { it.asJsonObject }
+                    .firstOrNull { it.get("name").asString.endsWith(".apk") } ?: return@runCatching null
+                Release(version, asset.get("browser_download_url").asString, o.get("body")?.takeIf { !it.isJsonNull }?.asString.orEmpty())
+            }
+        }.getOrNull()
+    }
+
+    /** Downloads into the app's private cache, reporting 0..1 progress. */
+    suspend fun download(context: Context, r: Release, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val dir = File(context.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
+        val out = File(dir, "kettchup-${r.version}.apk")
+        http.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { res ->
+            check(res.isSuccessful) { "Download failed (${res.code})" }
+            val body = res.body!!
+            val total = body.contentLength().takeIf { it > 0 }
+            body.byteStream().use { input ->
+                out.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        done += n
+                        // Fraction of bytes received; the 1.x app had this maths wrong.
+                        total?.let { onProgress(done.toFloat() / it) }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /** True when Android will let us show the install prompt. */
+    fun canInstall(context: Context) =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+
+    /** Opens the "allow this app to install apps" setting (Android 8+), needed once. */
+    fun openInstallPermission(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try { context.startActivity(intent) } catch (_: ActivityNotFoundException) {
+                context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    fun install(context: Context, apk: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", apk)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    /** Numeric compare of dotted versions: 2.10.0 > 2.9.1. */
+    fun isNewer(candidate: String, current: String): Boolean {
+        val a = candidate.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        val b = current.split('.', '-').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val d = a.getOrElse(i) { 0 } - b.getOrElse(i) { 0 }
+            if (d != 0) return d > 0
+        }
+        return false
+    }
+}

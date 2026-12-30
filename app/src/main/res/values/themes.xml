@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Kettchup" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
+    <color name="ground">#141110</color>
+    <color name="accent">#F0533A</color>
+</resources>

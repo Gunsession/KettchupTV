@@ -1,0 +1,102 @@
+package com.kettchuptv.tv.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.kettchuptv.tv.Routes
+import com.kettchuptv.tv.ui.theme.K
+
+/** True on phones and small tablets: bottom tab bar, tighter spacing, stacked layouts. */
+val LocalCompact = compositionLocalOf { false }
+
+val gutter: Dp @Composable get() = if (LocalCompact.current) 16.dp else 56.dp
+
+enum class Tab(val route: String, val label: String, val icon: ImageVector) {
+    Home(Routes.HOME, "Home", Icons.Filled.Home),
+    Live(Routes.LIVE, "Live TV", Icons.Filled.LiveTv),
+    Sports(Routes.SPORTS, "Sports", Icons.Filled.SportsSoccer),
+    Series(Routes.SERIES_LIST, "Series", Icons.Filled.VideoLibrary),
+    Radio(Routes.RADIO, "Radio", Icons.Filled.Radio),
+}
+
+/** Top-level frame: side rail on TV, bottom tab bar on compact touch screens. */
+@Composable
+fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, content: @Composable () -> Unit) {
+    if (LocalCompact.current) {
+        Column(Modifier.fillMaxSize().background(K.Ground)) {
+            Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { content() }
+            Row(
+                Modifier.fillMaxWidth().background(K.Rail).navigationBarsPadding().height(64.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Tab.entries.forEach { t ->
+                    Pressable(
+                        { onTab(t) }, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp),
+                        color = K.Rail, focusedColor = K.SurfaceHi, focusScale = 1f, outline = false,
+                    ) {
+                        val tint = if (t == current) K.Accent else K.TextMuted
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(t.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                            Text(t.label, style = MaterialTheme.typography.labelMedium, color = tint)
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Row(Modifier.fillMaxSize().background(K.Ground).systemBarsPadding()) {
+            Column(
+                Modifier.width(88.dp).fillMaxHeight().background(K.Rail).padding(vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(Modifier.size(44.dp).background(K.Accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Text("K", color = K.Ground, style = MaterialTheme.typography.titleLarge)
+                }
+                Spacer(Modifier.height(22.dp))
+                Tab.entries.forEach { t -> RailButton(t.icon, t.label, t == current) { onTab(t) } }
+                Spacer(Modifier.weight(1f))
+                RailButton(Icons.AutoMirrored.Filled.Logout, "Sign out", false, onSignOut)
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+        }
+    }
+}
+
+@Composable
+private fun RailButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    Pressable(onClick, Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = K.Rail, focusedColor = K.SurfaceHi, outline = false) { focused ->
+        Icon(icon, contentDescription = label, tint = if (focused || selected) K.Accent else K.TextMuted)
+    }
+}

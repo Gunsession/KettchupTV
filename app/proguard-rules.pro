@@ -1,0 +1,2 @@
+-keep class com.kettchuptv.tv.data.model.** { *; }
+-keepattributes Signature, *Annotation*
