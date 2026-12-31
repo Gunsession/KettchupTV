@@ -46,6 +46,7 @@ if (!EMAIL || !PASSWORD || !API_TOKEN) {
 }
 
 const devices = require('./devices');
+const stats = require('./stats');
 
 // Behind nginx the real client is in X-Forwarded-For.
 const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
@@ -117,12 +118,19 @@ function send(res, status, contentType, body) {
   res.end(body);
 }
 
+function withWatching(l) {
+  const keys = devices.read(devices.DEVICES);
+  const byCode = Object.fromEntries(Object.keys(keys).map((k) => [devices.codeOf(k), k]));
+  l.approved = l.approved.map((d) => ({ ...d, watching: stats.nowWatching(byCode[d.code]) }));
+  return l;
+}
+
 // --- admin API: only devices marked "admin": true in devices.json ------------
 async function admin(req, res, path, selfKey, device) {
   const json = (status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
   if (path === '/admin/me') return json(200, { admin: !!device.admin });
   if (!device.admin) return json(403, { error: 'not_admin' });
-  if (path === '/admin/devices' && req.method === 'GET') return json(200, { self: devices.codeOf(selfKey), ...devices.listAll() });
+  if (path === '/admin/devices' && req.method === 'GET') return json(200, { self: devices.codeOf(selfKey), ...withWatching(devices.listAll()) });
   if (req.method !== 'POST') return json(405, { error: 'method' });
   let body = {};
   try { body = JSON.parse(await readBody(req) || '{}'); } catch (_) {}
@@ -136,7 +144,7 @@ async function admin(req, res, path, selfKey, device) {
     else return json(404, { error: 'not_found' });
   } catch (e) { return json(400, { error: e.message }); }
   console.log(`[gateway] admin ${path} ${code} by ${devices.codeOf(selfKey)}`);
-  return json(200, { ok: true, ...devices.listAll() });
+  return json(200, { ok: true, ...withWatching(devices.listAll()) });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -152,7 +160,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     const deviceKey = String(req.headers['x-device-key'] || '').toLowerCase();
-    if ((DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/'))) || path.startsWith('/admin/')) {
+    if ((DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/') || path.startsWith('/stats/'))) || path.startsWith('/admin/')) {
       const v = devices.check(deviceKey, String(req.headers['x-device-name'] || '').slice(0, 80), clientIp(req),
         String(req.headers['x-app-version'] || '').slice(0, 20));
       if (!v.ok) {
@@ -162,9 +170,19 @@ const server = http.createServer(async (req, res) => {
       if (path.startsWith('/admin/')) return admin(req, res, path, deviceKey, v.device);
     }
 
+    if (path === '/stats/titles') return send(res, 200, 'application/json', JSON.stringify(stats.titles()));
+
     // --- stb (content) endpoints: GET with creds in the query string ---------
     if (path.startsWith('/stb/')) {
       const q = url.searchParams;
+      // Play / stop reports: counted here, then passed on to Nova like the original app did.
+      // "ping" (still watching) stays here.
+      if (path.endsWith('/Video/Watching')) {
+        const action = q.get('action') || '';
+        stats.record(deviceKey, action, q.get('title_key'), q.get('title'));
+        if (action === 'ping') return send(res, 200, 'application/json', '{"ok":true}');
+        q.delete('title_key'); q.delete('title');
+      }
       q.set('device_id', DEVICE_ID);
       q.set('username', EMAIL);
       q.set('password', PW_HASH);

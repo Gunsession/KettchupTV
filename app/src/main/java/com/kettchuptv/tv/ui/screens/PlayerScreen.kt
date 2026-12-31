@@ -53,6 +53,28 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.kettchuptv.tv.ui.components.CenterMessage
+import android.media.AudioManager
+import android.os.Build
+import android.view.WindowManager
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.media3.ui.AspectRatioFrameLayout
+import com.kettchuptv.tv.data.Stats
+import com.kettchuptv.tv.ui.theme.K
+import kotlinx.coroutines.launch
+
+private enum class Fit(val label: String, val mode: Int) {
+    Fit("Fit", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    Fill("Fill", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    Stretch("Stretch", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+}
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -78,6 +100,17 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
         val d = player.duration
         if (key.isNotBlank() && d != C.TIME_UNSET && d > 0) Library.progress(key, player.currentPosition, d)
     }
+    // Views / watching now: play once, a ping every minute while playing, stop on exit.
+    val entry = remember(key) { Library.entry(key) }
+    val titleKey = entry?.let { if (it.isSeries) Stats.seriesKey(it.titleId) else Stats.movieKey(it.titleId) }.orEmpty()
+    val mediaId = key.substringAfter(':', "")
+    val statTitle = entry?.title ?: title
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(titleKey) {
+        if (titleKey.isEmpty() || mediaId.isEmpty()) return@LaunchedEffect
+        Stats.report("play", mediaId, titleKey, statTitle)
+        while (true) { delay(60_000); if (player.isPlaying) Stats.report("ping", mediaId, titleKey, statTitle) }
+    }
     // Save every 10 s while open and whenever playback pauses.
     LaunchedEffect(player) { while (true) { delay(10_000); saveProgress() } }
     DisposableEffect(player) {
@@ -94,15 +127,41 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars?.hide(WindowInsetsCompat.Type.systemBars())
+        // Let the picture use the area beside the camera cut-out.
+        val oldCutout = if (Build.VERSION.SDK_INT >= 28) window?.attributes?.layoutInDisplayCutoutMode else null
+        if (Build.VERSION.SDK_INT >= 28) window?.let { w ->
+            w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        }
         onDispose {
             saveProgress()
+            if (titleKey.isNotEmpty() && mediaId.isNotEmpty()) {
+                val pos = player.currentPosition; val dur = player.duration.coerceAtLeast(0)
+                // Not tied to this screen's scope, which is ending.
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { Stats.report("stop", mediaId, titleKey, statTitle, pos, dur) }
+            }
             player.release()
             bars?.show(WindowInsetsCompat.Type.systemBars())
+            if (Build.VERSION.SDK_INT >= 28 && oldCutout != null) window?.let { w -> w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = oldCutout } }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
     // The back bar shows and hides together with the playback controls.
     var controlsVisible by remember { mutableStateOf(true) }
+    var fit by remember { mutableStateOf(Fit.Fit) }
+    var view by remember { mutableStateOf<PlayerView?>(null) }
+    val audio = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
+    val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var vol by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+    var lastVol by remember { mutableIntStateOf(maxOf(1, vol)) }
+    fun setVol(v: Int) {
+        val n = v.coerceIn(0, maxVol)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, n, 0)
+        vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        if (vol > 0) lastVol = vol
+        view?.showController()
+    }
+    // Follow the phone's own volume buttons and the TV remote.
+    LaunchedEffect(Unit) { while (true) { delay(500); vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC) } }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
@@ -118,9 +177,12 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
                     setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
                         controlsVisible = v == View.VISIBLE
                     })
+                    resizeMode = fit.mode
                     requestFocus()
+                    view = this
                 }
             },
+            update = { it.resizeMode = fit.mode },
             modifier = Modifier.fillMaxSize(),
         )
         AnimatedVisibility(controlsVisible, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
@@ -135,7 +197,30 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
                 Pressable(onBack, Modifier.size(48.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
-                Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
+                Pressable({ setVol(if (vol > 0) 0 else lastVol) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
+                    Icon(if (vol == 0) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = if (vol == 0) "Unmute" else "Mute", tint = Color.White)
+                }
+                Pressable({ setVol(vol - 1) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = "Volume down", tint = Color.White)
+                }
+                Box(Modifier.width(90.dp).height(6.dp).background(Color.White.copy(alpha = .25f), CircleShape)) {
+                    Box(Modifier.fillMaxWidth(vol.toFloat() / maxVol).height(6.dp).background(K.Accent, CircleShape))
+                }
+                Pressable({ setVol(vol + 1) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume up", tint = Color.White)
+                }
+                Spacer(Modifier.width(4.dp))
+                Pressable({ fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size]; view?.showController() },
+                    shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.AspectRatio, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(fit.label, style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    }
+                }
             }
         }
     }

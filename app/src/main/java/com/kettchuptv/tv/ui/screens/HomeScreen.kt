@@ -1,5 +1,6 @@
 package com.kettchuptv.tv.ui.screens
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -153,12 +154,43 @@ fun MovieCard(m: Movie, modifier: Modifier = Modifier, width: Dp = if (LocalComp
         Column {
             Box(Modifier.fillMaxWidth().height(width * 0.56f)) {
                 Artwork(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize())
+                val all by com.kettchuptv.tv.data.Stats.titles.collectAsState()
+                val st = all[if (com.kettchuptv.tv.data.Catalog.isSeries(m)) "series:${m.id}" else "movie:${m.id}"]
+                if (st != null && st.watching > 0) ViewBadge("${st.watching} watching", live = true, Modifier.align(Alignment.TopStart).padding(6.dp))
+                else if (st != null && st.views > 0) ViewBadge("${st.views} view${if (st.views == 1) "" else "s"}", live = false, Modifier.align(Alignment.TopStart).padding(6.dp))
             }
             Text(
                 m.title, style = MaterialTheme.typography.titleMedium, color = K.Text,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(12.dp),
             )
         }
+    }
+}
+
+@Composable
+fun ViewBadge(text: String, live: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier.background(Color.Black.copy(alpha = .7f), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (live) { Box(Modifier.size(7.dp).background(Color(0xFFE5484D), androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(5.dp)) }
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Color.White)
+    }
+}
+
+/** "3 watching now · 41 views" under a title, or nothing when there's no activity yet. */
+@Composable
+fun StatsLine(key: String) {
+    val all by com.kettchuptv.tv.data.Stats.titles.collectAsState()
+    val st = all[key] ?: return
+    val parts = listOfNotNull(
+        st.watching.takeIf { it > 0 }?.let { "$it watching now" },
+        st.views.takeIf { it > 0 }?.let { "$it view${if (it == 1) "" else "s"}" },
+    )
+    if (parts.isEmpty()) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (st.watching > 0) { Box(Modifier.size(8.dp).background(Color(0xFFE5484D), androidx.compose.foundation.shape.CircleShape)); Spacer(Modifier.width(6.dp)) }
+        Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = K.Mustard)
     }
 }
 

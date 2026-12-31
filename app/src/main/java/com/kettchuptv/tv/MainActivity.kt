@@ -76,6 +76,10 @@ class KettchupApp : Application() {
             "X-App-Version" to BuildConfig.VERSION_NAME,
         )
         AdminApi.init(headers)
+        com.kettchuptv.tv.data.Stats.init(headers)
+        if (BuildConfig.NO_LOGIN) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            while (true) { com.kettchuptv.tv.data.Stats.refresh(); kotlinx.coroutines.delay(60_000) }
+        }
         if (BuildConfig.NO_LOGIN) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { AdminApi.refreshRole() }
         repo = Repository(NovaApi.create(BuildConfig.API_BASE, headers), NovaApi.create(BuildConfig.CONTENT_BASE, headers), session, cacheDir)
         // Gateway mode: no login screen. Seed a placeholder session so the app is

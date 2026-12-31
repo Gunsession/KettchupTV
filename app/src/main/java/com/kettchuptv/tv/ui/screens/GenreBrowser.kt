@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +38,7 @@ import com.kettchuptv.tv.ui.components.Pressable
 import com.kettchuptv.tv.ui.components.gutter
 import com.kettchuptv.tv.ui.theme.K
 
-private enum class Sort(val label: String) { Newest("Newest"), Az("A\u2013Z") }
+private enum class Sort(val label: String) { Newest("Newest"), Popular("Most viewed"), Az("A\u2013Z") }
 
 /** All movies or all series from the catalogue, filtered by genre. */
 @Composable
@@ -71,10 +72,12 @@ fun GenreBrowser(repo: Repository, series: Boolean, onNavigate: (String) -> Unit
         tagged.flatMap { it.second }.groupingBy { it }.eachCount().filterValues { it >= 5 }
             .entries.sortedByDescending { it.value }.map { it.key }
     }
-    val shown = remember(tagged, genre, sort) {
+    val stats by com.kettchuptv.tv.data.Stats.titles.collectAsState()
+    val shown = remember(tagged, genre, sort, if (sort == Sort.Popular) stats else null) {
         val f = if (genre == null) tagged.map { it.first } else tagged.filter { genre in it.second }.map { it.first }
         when (sort) {
             Sort.Newest -> f.sortedWith(compareByDescending<Movie> { it.year?.take(4)?.toIntOrNull() ?: 0 }.thenBy { it.title.lowercase() })
+            Sort.Popular -> f.sortedWith(compareByDescending<Movie> { stats[(if (series) "series:" else "movie:") + it.id]?.views ?: 0 }.thenByDescending { it.year?.take(4)?.toIntOrNull() ?: 0 })
             Sort.Az -> f.sortedBy { it.title.lowercase().removePrefix("the ") }
         }
     }

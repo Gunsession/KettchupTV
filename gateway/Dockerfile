@@ -1,7 +1,7 @@
 FROM node:20-alpine
 WORKDIR /app
 COPY package.json ./
-COPY server.js devices.js admin.js ./
+COPY server.js devices.js admin.js stats.js ./
 ENV PORT=8080 DATA_DIR=/data
 VOLUME /data
 EXPOSE 8080

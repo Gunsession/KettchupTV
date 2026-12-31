@@ -164,6 +164,7 @@ private fun ApprovedCard(
             if (isSelf) Tag("This device")
             if (d.admin) Tag("Admin")
         }
+        Detail("Watching now", d.watching)
         Detail("Model", d.name)
         Detail("Code", d.code.chunked(3).joinToString(" "))
         Detail("App version", d.version)

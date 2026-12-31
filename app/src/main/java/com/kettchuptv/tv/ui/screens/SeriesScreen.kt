@@ -138,6 +138,7 @@ fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play)
                             Column(Modifier.align(Alignment.BottomStart).padding(horizontal = g, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(s.title, style = if (compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,
                                     color = K.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                StatsLine("series:${s.id}")
                                 Text("${seasons.size} season${if (seasons.size == 1) "" else "s"}", style = MaterialTheme.typography.bodyMedium, color = K.TextMuted)
                             }
                         }

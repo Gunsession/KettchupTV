@@ -99,6 +99,7 @@ fun MovieScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play) 
                         if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = K.TextMuted)
                         Text(m.title, style = if (compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,
                             color = K.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        StatsLine("movie:${m.id}")
                         m.description?.let {
                             Text(it, style = MaterialTheme.typography.bodyLarge, color = K.TextSoft, maxLines = if (compact) 6 else 4, overflow = TextOverflow.Ellipsis)
                         }

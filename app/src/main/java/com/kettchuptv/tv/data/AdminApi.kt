@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 
 data class PendingDevice(val code: String = "", val name: String = "", val ip: String = "", val version: String = "", val firstSeen: String = "", val lastSeen: String = "")
 data class ApprovedDevice(val code: String = "", val label: String = "", val name: String = "", val admin: Boolean = false, val approvedAt: String = "",
-                          val ip: String = "", val version: String = "", val lastSeen: String = "")
+                          val ip: String = "", val version: String = "", val lastSeen: String = "", val watching: String = "")
 data class DeviceList(val self: String = "", val pending: List<PendingDevice> = emptyList(), val approved: List<ApprovedDevice> = emptyList())
 
 /**
