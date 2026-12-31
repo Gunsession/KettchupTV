@@ -96,8 +96,14 @@ fun GenreBrowser(repo: Repository, series: Boolean, onNavigate: (String) -> Unit
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(title, style = MaterialTheme.typography.headlineLarge, color = K.Text, modifier = Modifier.weight(1f))
+                // Phones: heading on its own line, sort chips underneath, so the heading never wraps.
+                if (compact) {
+                    Text(title, style = MaterialTheme.typography.headlineLarge, color = K.Text, maxLines = 1)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(Sort.entries) { s -> Chip(s.label, sort == s) { sort = s } }
+                    }
+                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(title, style = MaterialTheme.typography.headlineLarge, color = K.Text, maxLines = 1, modifier = Modifier.weight(1f))
                     Sort.entries.forEach { s -> Chip(s.label, sort == s) { sort = s } }
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
