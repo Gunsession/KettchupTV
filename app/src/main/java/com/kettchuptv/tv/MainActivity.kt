@@ -157,7 +157,7 @@ private fun AppNav(repo: Repository) {
         tab(Tab.Series, nav, signOut) { GenreBrowser(repo, series = true, onNavigate = { nav.navigate(it) }) }
         tab(Tab.MyList, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }) }
         tab(Tab.Settings, nav, signOut) { SettingsScreen(repo, onAdmin = { nav.navigate(Routes.ADMIN) }) }
-        tab(Tab.Settings, nav, signOut, route = Routes.ADMIN) { AdminScreen() }
+        tab(Tab.Settings, nav, signOut, route = Routes.ADMIN) { AdminScreen(onBack = { nav.popBackStack() }) }
         // Live TV and Radio are off the tab bar: the shared account has no live package.
         composable(Routes.LIVE) { LiveTvScreen(repo, onPlay = play) }
         composable(Routes.RADIO) { RadioScreen(repo) }

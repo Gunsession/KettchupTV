@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,7 +46,7 @@ import java.time.Instant
 
 /** Approve, deny, rename and revoke devices. Only shown on admin devices. */
 @Composable
-fun AdminScreen() {
+fun AdminScreen(onBack: () -> Unit) {
     var list by remember { mutableStateOf<DeviceList?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
@@ -74,7 +76,12 @@ fun AdminScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Text("Devices", style = MaterialTheme.typography.headlineLarge, color = K.Text)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pressable(onBack, Modifier.size(48.dp), shape = androidx.compose.foundation.shape.CircleShape, color = K.Surface) {
+                    androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Settings", tint = K.Text)
+                }
+                Text("Devices", style = MaterialTheme.typography.headlineLarge, color = K.Text)
+            }
             Text("Updates every 10 seconds.", style = MaterialTheme.typography.bodyMedium, color = K.TextMuted)
             error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = K.Accent, modifier = Modifier.padding(top = 8.dp)) }
         }
