@@ -1,0 +1,37 @@
+# /etc/systemd/system/kettchup-gateway.service
+# Assumes the gateway folder is at /opt/kettchup-gateway, secrets in
+# /etc/kettchup-gateway.env, and device data in /var/lib/kettchup-gateway.
+[Unit]
+Description=Kettchup gateway (shared-account proxy for the Kettchup TT app)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=kettchup
+Group=kettchup
+WorkingDirectory=/opt/kettchup-gateway
+EnvironmentFile=/etc/kettchup-gateway.env
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=DATA_DIR=/var/lib/kettchup-gateway
+ExecStart=/usr/bin/node /opt/kettchup-gateway/server.js
+Restart=always
+RestartSec=3
+
+# Hardening: the service only needs to read its code and write its data dir.
+StateDirectory=kettchup-gateway
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=false
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,194 @@
+// Kettchup gateway — a credential-injecting reverse proxy.
+//
+// The Android app points its two API bases at this server instead of at Nova:
+//   API_BASE     -> https://<gateway>/mobile/v2/   (ConnectMobile: sports, radio, series menu)
+//   CONTENT_BASE -> https://<gateway>/stb/v2/       (channels, EPG, VOD)
+//
+// For every request we overwrite the account credentials with the ONE shared
+// account held in this server's environment, then forward to Nova. Nova therefore
+// only ever sees a single account + a single device id (this server), so the
+// per-account device cap is never hit and staff never bump each other.
+//
+// The device cap is enforced only on action:"login". The gateway logs in once
+// (forceLogout) to register its own device id, then content/sports/radio calls
+// authenticate per request with the credentials we inject.
+//
+// Access control: each app install sends its own random X-Device-Key. Only keys an
+// admin approved (data/devices.json, see admin.js) are served. Set DEVICE_CHECK=off
+// to disable this (local testing only).
+//
+// Video does NOT pass through here: Nova returns CDN stream URLs and the phone plays
+// them directly. This server only carries small JSON requests.
+//
+// Zero npm dependencies: Node 18+ (built-in fetch + crypto + http).
+
+const http = require('http');
+const crypto = require('crypto');
+
+// Load .env if present (Node 20.12+ built-in; no dependency).
+try { if (process.loadEnvFile) process.loadEnvFile(); } catch (_) { /* no .env file */ }
+
+const UPSTREAM = (process.env.UPSTREAM_BASE || 'https://nova.kettchuptv.com/api/ui/').replace(/\/?$/, '/');
+const EMAIL = process.env.NOVA_EMAIL || '';
+const PASSWORD = process.env.NOVA_PASSWORD || '';
+const API_TOKEN = process.env.NOVA_API_TOKEN || '';
+const DEVICE_ID = process.env.NOVA_DEVICE_ID || 'kettchup-gateway-01';
+const PORT = parseInt(process.env.PORT || '8080', 10);
+const HOST = process.env.HOST || '0.0.0.0';
+const DEVICE_CHECK = (process.env.DEVICE_CHECK || 'on').toLowerCase() !== 'off';
+const UPSTREAM_TIMEOUT = parseInt(process.env.UPSTREAM_TIMEOUT_MS || '20000', 10);
+
+const PW_HASH = PASSWORD ? crypto.createHash('md5').update(PASSWORD).digest('hex') : '';
+
+if (!EMAIL || !PASSWORD || !API_TOKEN) {
+  console.error('[gateway] FATAL: set NOVA_EMAIL, NOVA_PASSWORD and NOVA_API_TOKEN in the environment.');
+  process.exit(1);
+}
+
+const devices = require('./devices');
+
+// Behind nginx the real client is in X-Forwarded-For.
+const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (c) => { data += c; if (data.length > 1e6) req.destroy(); });
+    req.on('end', () => resolve(data));
+    req.on('error', reject);
+  });
+}
+
+async function forward(target, init) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT);
+  try {
+    return await fetch(target, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// Content endpoints reject us with account.status != 200 ("Device not found")
+// until our device id is registered. Registration happens via a login, which is
+// the only call the device cap applies to; forceLogout claims the single slot.
+let loginInFlight = null;
+function registerDevice(reason) {
+  if (loginInFlight) return loginInFlight;
+  loginInFlight = (async () => {
+    const body = {
+      mode: 'boxes',
+      action: 'login',
+      postData: {
+        apiToken: API_TOKEN, uuid: DEVICE_ID, email: EMAIL, password: PW_HASH,
+        token: '', forceLogout: true, device: 'Android_TV',
+      },
+    };
+    try {
+      const up = await forward(UPSTREAM + 'mobile/v2/ConnectMobile', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const text = await up.text();
+      let ok = false;
+      try { ok = JSON.parse(text).status === 'ok'; } catch (_) {}
+      console.log(`[gateway] device registration (${reason}): ${ok ? 'ok' : 'FAILED ' + text.slice(0, 120)}`);
+      return ok;
+    } catch (e) {
+      console.error(`[gateway] device registration (${reason}) error: ${e && e.message || e}`);
+      return false;
+    }
+  })();
+  loginInFlight.finally(() => { loginInFlight = null; });
+  return loginInFlight;
+}
+
+// A content response whose account block is non-200 means our device was dropped.
+function deviceDropped(text) {
+  try {
+    const a = JSON.parse(text)?.response?.account;
+    return !!(a && a.status != null && Number(a.status) !== 200);
+  } catch (_) { return false; }
+}
+
+function send(res, status, contentType, body) {
+  res.writeHead(status, {
+    'content-type': contentType || 'application/json',
+  });
+  res.end(body);
+}
+
+const server = http.createServer(async (req, res) => {
+  const started = Date.now();
+  let path = '/';
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    path = url.pathname;
+
+    if (path === '/' || path === '/health') {
+      return send(res, 200, 'application/json',
+        JSON.stringify({ ok: true, service: 'kettchup-gateway', account: EMAIL ? 'configured' : 'missing' }));
+    }
+
+    if (DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/'))) {
+      const v = devices.check(String(req.headers['x-device-key'] || '').toLowerCase(),
+        String(req.headers['x-device-name'] || '').slice(0, 80), clientIp(req));
+      if (!v.ok) {
+        console.log(`[gateway] ${v.status} ${req.method} ${path} ${v.body.error}${v.body.code ? ' ' + v.body.code : ''}`);
+        return send(res, v.status, 'application/json', JSON.stringify(v.body));
+      }
+    }
+
+    // --- stb (content) endpoints: GET with creds in the query string ---------
+    if (path.startsWith('/stb/')) {
+      const q = url.searchParams;
+      q.set('device_id', DEVICE_ID);
+      q.set('username', EMAIL);
+      q.set('password', PW_HASH);
+      const target = UPSTREAM + path.replace(/^\//, '') + '?' + q.toString();
+      let up = await forward(target, { method: 'GET' });
+      let text = await up.text();
+      if (deviceDropped(text)) {
+        await registerDevice('content ' + path);
+        up = await forward(target, { method: 'GET' });
+        text = await up.text();
+      }
+      console.log(`[gateway] ${up.status} GET ${path} (${Date.now() - started}ms)`);
+      return send(res, up.status, up.headers.get('content-type'), text);
+    }
+
+    // --- mobile (ConnectMobile) endpoints: POST, creds inside postData -------
+    if (path.startsWith('/mobile/')) {
+      const raw = await readBody(req);
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch (_) { body = {}; }
+      if (!body.postData || typeof body.postData !== 'object') body.postData = {};
+      // Never relay a client-supplied login attempt; force the shared identity.
+      body.postData.apiToken = API_TOKEN;
+      body.postData.uuid = DEVICE_ID;
+      body.postData.email = EMAIL;
+      body.postData.password = PW_HASH;
+      const target = UPSTREAM + path.replace(/^\//, '');
+      const up = await forward(target, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const text = await up.text();
+      console.log(`[gateway] ${up.status} POST ${path} action=${body.action || '?'} (${Date.now() - started}ms)`);
+      return send(res, up.status, up.headers.get('content-type'), text);
+    }
+
+    return send(res, 404, 'application/json', JSON.stringify({ error: 'not_found', path }));
+  } catch (e) {
+    console.error(`[gateway] ERROR ${path}: ${e && e.message || e}`);
+    return send(res, 502, 'application/json', JSON.stringify({ error: 'gateway', message: String(e && e.message || e) }));
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`[gateway] listening on ${HOST}:${PORT} -> ${UPSTREAM} (device=${DEVICE_ID}, device check ${DEVICE_CHECK ? 'on' : 'OFF'}, data ${devices.DATA_DIR})`);
+  registerDevice('startup');
+});
+
+// Keep the device slot warm so content never cold-starts with a drop.
+setInterval(() => registerDevice('keepalive'), 6 * 60 * 60 * 1000).unref();

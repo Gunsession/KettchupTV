@@ -1,6 +1,7 @@
 package com.kettchuptv.tv
 
 import android.app.Application
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,6 +9,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.kettchuptv.tv.data.DeviceGate
+import com.kettchuptv.tv.data.ServerConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import com.kettchuptv.tv.ui.screens.ActivationScreen
 import com.kettchuptv.tv.update.UpdatePrompt
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,7 +58,19 @@ class KettchupApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        repo = Repository(NovaApi.create(BuildConfig.API_BASE), NovaApi.create(BuildConfig.CONTENT_BASE), Session(this))
+        // Gateway address: cached value now, fresh copy from GitHub in the background.
+        ServerConfig.init(this)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { ServerConfig.refresh(this@KettchupApp) }
+        val session = Session(this)
+        // Sent on every call; the gateway serves only devices an admin approved.
+        val headers = mapOf(
+            "X-Device-Key" to session.deviceKey,
+            "X-Device-Name" to "${Build.MANUFACTURER} ${Build.MODEL}".filter { it.code in 32..126 }.take(80),
+        )
+        repo = Repository(NovaApi.create(BuildConfig.API_BASE, headers), NovaApi.create(BuildConfig.CONTENT_BASE, headers), session)
+        // Gateway mode: no login screen. Seed a placeholder session so the app is
+        // "signed in"; the gateway replaces these with the real shared account.
+        if (BuildConfig.NO_LOGIN && !repo.session.isSignedIn) repo.session.save("gateway", "gateway")
     }
 }
 
@@ -73,7 +100,19 @@ class MainActivity : ComponentActivity() {
             val compact = cfg.screenWidthDp < 600 || cfg.screenHeightDp < 480
             CompositionLocalProvider(LocalCompact provides compact) {
                 KettchupTheme {
-                    Box { AppNav(repo); UpdatePrompt() }
+                    val blocked by DeviceGate.blocked.collectAsState()
+                    val serverChanges by ServerConfig.changes.collectAsState()
+                    // Screens that failed while blocked reload once the device is approved.
+                    var epoch by remember { mutableIntStateOf(0) }
+                    var wasBlocked by remember { mutableStateOf(false) }
+                    LaunchedEffect(blocked) {
+                        if (blocked) wasBlocked = true else if (wasBlocked) { wasBlocked = false; epoch++ }
+                    }
+                    Box {
+                        key(epoch, serverChanges) { AppNav(repo) }
+                        if (blocked) ActivationScreen(repo)
+                        UpdatePrompt()
+                    }
                 }
             }
         }
@@ -84,7 +123,7 @@ class MainActivity : ComponentActivity() {
 private fun AppNav(repo: Repository) {
     val nav = rememberNavController()
     val scope = rememberCoroutineScope()
-    val start = if (repo.session.isSignedIn) Routes.HOME else Routes.LOGIN
+    val start = if (BuildConfig.NO_LOGIN || repo.session.isSignedIn) Routes.HOME else Routes.LOGIN
     val play: (String, String) -> Unit = { url, title -> nav.navigate(Routes.player(url, title)) }
     val signOut: () -> Unit = { scope.launch { repo.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) } } }
 
@@ -109,7 +148,7 @@ private fun AppNav(repo: Repository) {
                 navArgument("url") { type = NavType.StringType; defaultValue = "" },
                 navArgument("title") { type = NavType.StringType; defaultValue = "" },
             ),
-        ) { e -> PlayerScreen(e.arguments?.getString("url").orEmpty(), e.arguments?.getString("title").orEmpty()) }
+        ) { e -> PlayerScreen(e.arguments?.getString("url").orEmpty(), e.arguments?.getString("title").orEmpty(), onBack = { nav.popBackStack() }) }
     }
 }
 

@@ -109,7 +109,7 @@ private fun Hero(channel: Channel?, onWatch: () -> Unit, onSignOut: () -> Unit) 
         Artwork(channel?.iconUrl, channel?.name ?: "Featured", Modifier.fillMaxSize(), tint = Color(0xFF3A1712))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to K.Ground)))
         // On phones there is no rail, so sign-out lives at the top of Home.
-        if (compact) SecondaryButton("Sign out", onSignOut, Modifier.align(Alignment.TopEnd).padding(12.dp))
+        if (compact && !com.kettchuptv.tv.BuildConfig.NO_LOGIN) SecondaryButton("Sign out", onSignOut, Modifier.align(Alignment.TopEnd).padding(12.dp))
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = if (compact) 20.dp else 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -162,7 +162,7 @@ private fun FeaturedHero(m: Movie, onOpen: () -> Unit, onSignOut: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(if (compact) 260.dp else 380.dp).background(K.SurfaceHi)) {
         Artwork(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize(), tint = Color(0xFF3A1712))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to K.Ground)))
-        if (compact) SecondaryButton("Sign out", onSignOut, Modifier.align(Alignment.TopEnd).padding(12.dp))
+        if (compact && !com.kettchuptv.tv.BuildConfig.NO_LOGIN) SecondaryButton("Sign out", onSignOut, Modifier.align(Alignment.TopEnd).padding(12.dp))
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = gutter, end = gutter, bottom = if (compact) 20.dp else 36.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -18,11 +18,21 @@ android {
         applicationId = "com.kettchuptv.tv"
         minSdk = 23
         targetSdk = 36
-        versionCode = 220
-        versionName = "2.2.0"
-        buildConfigField("String", "API_BASE", "\"https://nova.kettchuptv.com/api/ui/mobile/v2/\"")
-        buildConfigField("String", "CONTENT_BASE", "\"https://nova.kettchuptv.com/api/ui/stb/v2/\"")
+        versionCode = 240
+        versionName = "2.4.0"
+        // When kettchup.gatewayBase is set, the app talks to the gateway and skips
+        // login entirely (the gateway injects the one shared account). Otherwise it
+        // talks to Nova directly and shows the sign-in screen.
+        val gatewayBase = localProps.getProperty("kettchup.gatewayBase", "").trim().trimEnd('/')
+        val noLogin = gatewayBase.isNotEmpty()
+        val apiBase = if (noLogin) "$gatewayBase/mobile/v2/" else "https://nova.kettchuptv.com/api/ui/mobile/v2/"
+        val contentBase = if (noLogin) "$gatewayBase/stb/v2/" else "https://nova.kettchuptv.com/api/ui/stb/v2/"
+        buildConfigField("String", "API_BASE", "\"$apiBase\"")
+        buildConfigField("String", "CONTENT_BASE", "\"$contentBase\"")
         buildConfigField("String", "API_TOKEN", "\"${localProps.getProperty("kettchup.apiToken", "")}\"")
+        buildConfigField("boolean", "NO_LOGIN", "$noLogin")
+        // Gateway root built into the APK; ServerConfig may swap it at runtime from config.json.
+        buildConfigField("String", "GATEWAY_ROOT", "\"${if (noLogin) "$gatewayBase/" else ""}\"")
     }
 
     // Every build is signed with the Kettchup key, so in-app updates install over each other.

@@ -87,7 +87,8 @@ fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, conte
                 Spacer(Modifier.height(22.dp))
                 Tab.entries.forEach { t -> RailButton(t.icon, t.label, t == current) { onTab(t) } }
                 Spacer(Modifier.weight(1f))
-                RailButton(Icons.AutoMirrored.Filled.Logout, "Sign out", false, onSignOut)
+                if (!com.kettchuptv.tv.BuildConfig.NO_LOGIN)
+                    RailButton(Icons.AutoMirrored.Filled.Logout, "Sign out", false, onSignOut)
             }
             Box(Modifier.weight(1f).fillMaxHeight()) { content() }
         }

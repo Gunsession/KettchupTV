@@ -1,0 +1,14 @@
+{
+  "name": "kettchup-gateway",
+  "version": "1.0.0",
+  "description": "Credential-injecting reverse proxy so one Kettchup account serves many app users without hitting the device cap.",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "private": true
+}

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.provider.Settings
 import java.security.MessageDigest
+import java.security.SecureRandom
 
 /**
  * Stores the signed-in account.
@@ -20,6 +21,15 @@ class Session(context: Context) {
     val deviceId: String =
         Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
 
+    /** Random per-install key the gateway approves device by device. Kept across sign-outs. */
+    val deviceKey: String = prefs.getString("device_key", null) ?: ByteArray(16)
+        .also { SecureRandom().nextBytes(it) }
+        .joinToString("") { "%02x".format(it) }
+        .also { prefs.edit().putString("device_key", it).apply() }
+
+    /** The 6-character code an admin approves on the gateway. */
+    val deviceCode: String get() = deviceKey.take(6).uppercase()
+
     val email: String? get() = prefs.getString("email", null)
     val passwordHash: String? get() = prefs.getString("pw", null)
     val isSignedIn: Boolean get() = email != null && passwordHash != null
@@ -27,7 +37,7 @@ class Session(context: Context) {
     fun save(email: String, passwordHash: String) =
         prefs.edit().putString("email", email).putString("pw", passwordHash).apply()
 
-    fun clear() = prefs.edit().clear().apply()
+    fun clear() = prefs.edit().remove("email").remove("pw").apply()
 
     fun authQuery(): Map<String, String> = mapOf(
         "device_id" to deviceId,

@@ -36,7 +36,7 @@ import com.kettchuptv.tv.ui.theme.K
 import kotlinx.coroutines.launch
 import java.io.File
 
-/** Checks GitHub once per launch and, if a newer build exists, offers it over the current screen. */
+/** Checks GitHub at launch and every 30 minutes while open; offers a newer build over the current screen. */
 @Composable
 fun UpdatePrompt() {
     val context = LocalContext.current
@@ -46,7 +46,15 @@ fun UpdatePrompt() {
     var file by remember { mutableStateOf<File?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { release = Updater.check() }
+    var snoozed by remember { mutableStateOf(false) }
+    LaunchedEffect(release) {
+        if (release != null) return@LaunchedEffect
+        if (snoozed) { kotlinx.coroutines.delay(30 * 60_000L); snoozed = false }
+        while (release == null) {
+            release = Updater.check()
+            if (release == null) kotlinx.coroutines.delay(30 * 60_000L)
+        }
+    }
     val r = release ?: return
 
     fun installNow(apk: File) {
@@ -83,7 +91,7 @@ fun UpdatePrompt() {
                         }
                     }, Modifier.focusRequester(focus))
                 }
-                SecondaryButton("Later", { release = null })
+                SecondaryButton("Later", { snoozed = true; release = null })
             }
             LaunchedEffect(file, progress == null) { runCatching { focus.requestFocus() } }
         }
