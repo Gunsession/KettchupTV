@@ -109,6 +109,17 @@ object Routes {
 }
 
 class MainActivity : ComponentActivity() {
+    // Android 8–11 has no auto-enter, so shrink the player when the person leaves the app.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (com.kettchuptv.tv.ui.Pip.playerOpen && Build.VERSION.SDK_INT in 26..30) com.kettchuptv.tv.ui.Pip.enter(this)
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        com.kettchuptv.tv.ui.Pip.setActive(isInPictureInPictureMode)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

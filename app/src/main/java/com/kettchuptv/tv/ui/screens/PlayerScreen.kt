@@ -67,6 +67,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.kettchuptv.tv.data.Stats
+import com.kettchuptv.tv.ui.Pip
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kettchuptv.tv.ui.theme.K
 import kotlinx.coroutines.launch
 
@@ -121,6 +127,19 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
         onDispose { player.removeListener(l) }
     }
     val activity = context as? Activity
+    val inPip by Pip.active.collectAsState()
+    DisposableEffect(activity) {
+        Pip.playerOpen = true
+        activity?.let { Pip.setAuto(it, true) }
+        onDispose { Pip.playerOpen = false; activity?.let { Pip.setAuto(it, false) } }
+    }
+    // Stopped = app fully in the background or the PiP window was closed: pause, don't play unseen.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { saveProgress(); player.pause() } }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
     DisposableEffect(Unit) {
         val window = activity?.window
         val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -182,10 +201,15 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
                     view = this
                 }
             },
-            update = { it.resizeMode = fit.mode },
+            update = {
+                it.resizeMode = fit.mode
+                // The PiP window is too small for controls; Android draws its own play/close buttons.
+                it.useController = !inPip
+                if (inPip) it.hideController()
+            },
             modifier = Modifier.fillMaxSize(),
         )
-        AnimatedVisibility(controlsVisible, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(controlsVisible && !inPip, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
             Row(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .75f), Color.Transparent)))
@@ -211,6 +235,11 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
                 }
                 Pressable({ setVol(vol + 1) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume up", tint = Color.White)
+                }
+                if (activity != null && Pip.supported(activity)) {
+                    Pressable({ Pip.enter(activity) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
+                        Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White)
+                    }
                 }
                 Spacer(Modifier.width(4.dp))
                 Pressable({ fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size]; view?.showController() },
