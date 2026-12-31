@@ -1,7 +1,6 @@
-<?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><shape><solid android:color="@color/ground" /><size android:width="320dp" android:height="180dp" /></shape></item>
-    <item android:gravity="center" android:width="96dp" android:height="96dp">
-        <shape><corners android:radius="24dp" /><solid android:color="@color/accent" /></shape>
-    </item>
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#0B1530" android:pathData="M0,0 H320 V180 H0 Z"/>
+    <path android:fillColor="#F2C45A" android:pathData="M160,34 L170,74 L210,84 L170,94 L160,134 L150,94 L110,84 L150,74 Z"/>
+    <path android:strokeColor="#E8B04A" android:strokeWidth="2" android:fillColor="#00000000" android:pathData="M160,46 A38,38 0 1 1 159.99,46 Z"/>
+    <path android:fillColor="#E8B04A" android:pathData="M110,150 H210 V152 H110 Z"/>
+</vector>

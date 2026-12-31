@@ -83,9 +83,10 @@ fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, conte
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(Modifier.size(44.dp).background(K.Accent, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                    Text("K", color = K.Ground, style = MaterialTheme.typography.titleLarge)
-                }
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(com.kettchuptv.tv.R.drawable.ic_odyssey),
+                    contentDescription = "Odyssey", modifier = Modifier.size(48.dp),
+                )
                 Spacer(Modifier.height(22.dp))
                 Tab.entries.forEach { t -> RailButton(t.icon, t.label, t == current) { onTab(t) } }
                 Spacer(Modifier.weight(1f))

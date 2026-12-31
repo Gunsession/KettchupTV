@@ -52,7 +52,7 @@ fun ActivationScreen(repo: Repository) {
         ) {
             Text("Activate this device", style = MaterialTheme.typography.headlineLarge, color = K.Text)
             Text(
-                "Give this code to your Kettchup admin. The app opens by itself once it's approved.",
+                "Give this code to your Odyssey admin. The app opens by itself once it's approved.",
                 style = MaterialTheme.typography.bodyLarge, color = K.TextSoft,
             )
             Text(

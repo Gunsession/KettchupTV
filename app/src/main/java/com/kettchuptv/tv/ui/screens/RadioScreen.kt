@@ -95,7 +95,7 @@ fun RadioScreen(repo: Repository) {
         val art = (r.image ?: r.imageWide)?.let(Uri::parse)
         c.setMediaItem(
             MediaItem.Builder().setMediaId(r.id).setUri(url)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(r.title).setArtist("Kettchup TT Radio").setArtworkUri(art).build())
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(r.title).setArtist("Odyssey Radio").setArtworkUri(art).build())
                 .build()
         )
         c.prepare(); c.play()

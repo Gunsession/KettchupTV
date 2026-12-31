@@ -60,7 +60,7 @@ fun UpdatePrompt() {
     fun installNow(apk: File) {
         if (Updater.canInstall(context)) Updater.install(context, apk)
         else {
-            message = "Allow Kettchup TT to install apps, then come back and tap Install."
+            message = "Allow Odyssey to install apps, then come back and tap Install."
             Updater.openInstallPermission(context)
         }
     }

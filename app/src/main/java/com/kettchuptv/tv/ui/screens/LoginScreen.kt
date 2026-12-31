@@ -82,7 +82,7 @@ fun LoginScreen(repo: Repository, onSignedIn: () -> Unit) {
                 Box(Modifier.size(52.dp).background(K.Accent, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                     Text("K", color = K.Ground, fontSize = 24.sp, style = MaterialTheme.typography.titleLarge)
                 }
-                Text("Kettchup TT", style = MaterialTheme.typography.titleLarge, color = K.Text)
+                Text("Odyssey", style = MaterialTheme.typography.titleLarge, color = K.Text)
             }
             Text("Sign in to start watching", style = MaterialTheme.typography.headlineLarge, color = K.Text)
 

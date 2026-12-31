@@ -11,16 +11,16 @@ import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
 
 object K {
-    val Ground = Color(0xFF141110)
-    val Rail = Color(0xFF0E0C0B)
-    val Surface = Color(0xFF1E1A18)
-    val SurfaceHi = Color(0xFF2A2523)
-    val Line = Color(0xFF3A3330)
-    val Text = Color(0xFFF4EFEA)
-    val TextSoft = Color(0xFFD6CBC4)
-    val TextMuted = Color(0xFFA89C95)
-    val Accent = Color(0xFFF0533A)
-    val Mustard = Color(0xFFF2B33D)
+    val Ground = Color(0xFF0B1530)
+    val Rail = Color(0xFF070E22)
+    val Surface = Color(0xFF14204A)
+    val SurfaceHi = Color(0xFF1C2A52)
+    val Line = Color(0xFF2C3B68)
+    val Text = Color(0xFFF5F3EC)
+    val TextSoft = Color(0xFFC9D2EA)
+    val TextMuted = Color(0xFF8E9AC0)
+    val Accent = Color(0xFFF2C45A)
+    val Mustard = Color(0xFFE8B04A)
 }
 
 // TODO: bundle Sora (headings) + Inter (body) as res/font for the full concept look.

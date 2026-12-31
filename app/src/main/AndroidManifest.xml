@@ -12,11 +12,12 @@
         android:name=".KettchupApp"
         android:allowBackup="false"
         android:banner="@drawable/banner"
-        android:icon="@drawable/banner"
-        android:label="Kettchup TT"
+        android:icon="@drawable/ic_odyssey"
+        android:roundIcon="@drawable/ic_odyssey_round"
+        android:label="Odyssey"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@style/Theme.Kettchup">
+        android:theme="@style/Theme.Odyssey">
         <activity
             android:name=".MainActivity"
             android:exported="true"
