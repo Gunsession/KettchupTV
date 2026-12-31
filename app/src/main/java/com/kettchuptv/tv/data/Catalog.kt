@@ -86,4 +86,24 @@ class Catalog(private val repo: Repository, private val file: File) {
         .lowercase()
         .replace(Regex("[^a-z0-9]+"), " ")
         .trim()
+
+    companion object {
+        // Nova's tags mix TMDB movie and TV genres; fold them into one list.
+        private val alias = mapOf(
+            "action & adventure" to listOf("Action", "Adventure"),
+            "sci-fi & fantasy" to listOf("Sci-Fi", "Fantasy"),
+            "science fiction" to listOf("Sci-Fi"),
+            "war & politics" to listOf("War"),
+            "musical" to listOf("Music"),
+            "kids" to listOf("Family"),
+        )
+        private val dropped = setOf("news", "talk", "soap")
+
+        fun genresOf(m: Movie): Set<String> = m.genre.orEmpty().split(',', '/', '|')
+            .map { it.trim() }.filter { it.isNotEmpty() && it.lowercase() !in dropped }
+            .flatMap { alias[it.lowercase()] ?: listOf(it.split(' ').joinToString(" ") { w -> w.replaceFirstChar(Char::uppercase) }) }
+            .toSet()
+
+        fun isSeries(m: Movie) = m.isSeries.equals("true", true) || m.isSeries == "1"
+    }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.LiveTv
@@ -49,6 +50,7 @@ val gutter: Dp @Composable get() = if (LocalCompact.current) 16.dp else 56.dp
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Home(Routes.HOME, "Home", Icons.Filled.Home),
     Search(Routes.SEARCH, "Search", Icons.Filled.Search),
+    Movies(Routes.MOVIES, "Movies", Icons.Filled.Movie),
     Series(Routes.SERIES_LIST, "Series", Icons.Filled.VideoLibrary),
     MyList(Routes.MY_LIST, "My List", Icons.Filled.BookmarkBorder),
     Admin(Routes.ADMIN, "Admin", Icons.Filled.AdminPanelSettings),

@@ -49,6 +49,7 @@ import com.kettchuptv.tv.ui.screens.RadioScreen
 import com.kettchuptv.tv.ui.screens.SeriesListScreen
 import com.kettchuptv.tv.ui.screens.SeriesScreen
 import com.kettchuptv.tv.ui.screens.AdminScreen
+import com.kettchuptv.tv.ui.screens.GenreBrowser
 import com.kettchuptv.tv.data.AdminApi
 import com.kettchuptv.tv.ui.screens.SearchScreen
 import com.kettchuptv.tv.ui.screens.MyListScreen
@@ -87,6 +88,7 @@ object Routes {
     const val HOME = "home"
     const val LIVE = "live"
     const val ADMIN = "admin"
+    const val MOVIES = "movies"
     const val RADIO = "radio"
     const val SERIES_LIST = "series"
     const val SEARCH = "search"
@@ -145,7 +147,8 @@ private fun AppNav(repo: Repository) {
         }
         tab(Tab.Home, nav, signOut) { HomeScreen(repo, onNavigate = { nav.navigate(it) }, onSignOut = signOut) }
         tab(Tab.Search, nav, signOut) { SearchScreen(repo, onNavigate = { nav.navigate(it) }) }
-        tab(Tab.Series, nav, signOut) { SeriesListScreen(repo, onNavigate = { nav.navigate(it) }) }
+        tab(Tab.Movies, nav, signOut) { GenreBrowser(repo, series = false, onNavigate = { nav.navigate(it) }) }
+        tab(Tab.Series, nav, signOut) { GenreBrowser(repo, series = true, onNavigate = { nav.navigate(it) }) }
         tab(Tab.MyList, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }) }
         tab(Tab.Admin, nav, signOut) { AdminScreen() }
         // Live TV and Radio are off the tab bar: the shared account has no live package.
