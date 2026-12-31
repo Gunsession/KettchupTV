@@ -63,12 +63,18 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
     val saved by Library.myList.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        runCatching {
-            val channels = runCatching { repo.channels() }.getOrDefault(emptyList())
-            val rows = runCatching { repo.homeRows() }.getOrDefault(emptyList())
-            HomeData(channels, rows)
-        }.onSuccess { data = it }.onFailure { error = "Couldn't load your TV. Try again in a moment." }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(attempt) {
+        error = null
+        val rows = runCatching { repo.homeRows() }.getOrDefault(emptyList())
+        if (rows.isEmpty()) {
+            // Nothing came back: usually no connection to the server. Retry by itself every 10 s.
+            error = "Can't reach the Odyssey server. Check your internet connection. Retrying\u2026"
+            kotlinx.coroutines.delay(10_000)
+            attempt++
+            return@LaunchedEffect
+        }
+        data = HomeData(emptyList(), rows)
     }
 
     val d = data
