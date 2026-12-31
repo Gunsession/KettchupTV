@@ -96,6 +96,11 @@ function revoke(code, selfKey) {
   if (key === selfKey) throw new Error('cannot_revoke_self');
   const gone = a[key]; delete a[key]; write(DEVICES, a); return gone;
 }
+function setAdmin(code, on, selfKey) {
+  const a = read(DEVICES); const key = one(a, code);
+  if (key === selfKey && !on) throw new Error('cannot_unadmin_self');
+  a[key].admin = !!on; write(DEVICES, a);
+}
 function rename(code, label) { const a = read(DEVICES); const key = one(a, code); a[key].label = String(label || '').slice(0, 60); write(DEVICES, a); }
 
-module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, codeOf, listAll, approve, deny, revoke, rename };
+module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, codeOf, listAll, approve, deny, revoke, rename, setAdmin };

@@ -54,5 +54,6 @@ object AdminApi {
     suspend fun approve(code: String, label: String = ""): DeviceList = gson.fromJson(call("approve", mapOf("code" to code, "label" to label)), DeviceList::class.java)
     suspend fun deny(code: String): DeviceList = gson.fromJson(call("deny", mapOf("code" to code)), DeviceList::class.java)
     suspend fun revoke(code: String): DeviceList = gson.fromJson(call("revoke", mapOf("code" to code)), DeviceList::class.java)
+    suspend fun setAdmin(code: String, on: Boolean): DeviceList = gson.fromJson(call("admin", mapOf("code" to code, "admin" to on.toString())), DeviceList::class.java)
     suspend fun rename(code: String, label: String): DeviceList = gson.fromJson(call("rename", mapOf("code" to code, "label" to label)), DeviceList::class.java)
 }

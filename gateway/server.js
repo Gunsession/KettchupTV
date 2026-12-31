@@ -132,6 +132,7 @@ async function admin(req, res, path, selfKey, device) {
     else if (path === '/admin/deny') devices.deny(code);
     else if (path === '/admin/revoke') devices.revoke(code, selfKey);
     else if (path === '/admin/rename') devices.rename(code, body.label);
+    else if (path === '/admin/admin') devices.setAdmin(code, body.admin === true || body.admin === 'true', selfKey);
     else return json(404, { error: 'not_found' });
   } catch (e) { return json(400, { error: e.message }); }
   console.log(`[gateway] admin ${path} ${code} by ${devices.codeOf(selfKey)}`);

@@ -49,6 +49,7 @@ fun AdminScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var confirmRevoke by remember { mutableStateOf<String?>(null) }
+    var confirmAdmin by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -95,7 +96,12 @@ fun AdminScreen() {
                 d, isSelf = d.code == l.self, busy = busy == d.code,
                 confirming = confirmRevoke == d.code, editing = editing == d.code,
                 onRevoke = { if (confirmRevoke == d.code) { confirmRevoke = null; act(d.code) { AdminApi.revoke(d.code) } } else confirmRevoke = d.code },
-                onCancel = { confirmRevoke = null; editing = null },
+                onCancel = { confirmRevoke = null; editing = null; confirmAdmin = null },
+                confirmingAdmin = confirmAdmin == d.code,
+                onAdmin = {
+                    if (confirmAdmin == d.code) { confirmAdmin = null; act(d.code) { AdminApi.setAdmin(d.code, !d.admin) } }
+                    else { confirmAdmin = d.code; confirmRevoke = null }
+                },
                 onEdit = { editing = d.code },
                 onRename = { label -> editing = null; act(d.code) { AdminApi.rename(d.code, label) } },
             )
@@ -149,6 +155,7 @@ private fun PendingCard(d: PendingDevice, busy: Boolean, onApprove: (String) -> 
 private fun ApprovedCard(
     d: ApprovedDevice, isSelf: Boolean, busy: Boolean, confirming: Boolean, editing: Boolean,
     onRevoke: () -> Unit, onCancel: () -> Unit, onEdit: () -> Unit, onRename: (String) -> Unit,
+    confirmingAdmin: Boolean = false, onAdmin: () -> Unit = {},
 ) {
     var label by remember(d.code, editing) { mutableStateOf(d.label) }
     Card {
@@ -170,8 +177,14 @@ private fun ApprovedCard(
                 Action("Cancel", onClick = onCancel)
             }
         } else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Action("Rename", onClick = onEdit)
-            if (!isSelf) {
+            if (confirmingAdmin) {
+                Action(if (d.admin) "Yes, remove admin" else "Yes, make admin", primary = true, onClick = onAdmin)
+                Action("Cancel", onClick = onCancel)
+            } else {
+                Action("Rename", onClick = onEdit)
+                if (!isSelf) Action(if (d.admin) "Remove admin" else "Make admin", onClick = onAdmin)
+            }
+            if (!isSelf && !confirmingAdmin) {
                 if (confirming) {
                     Action(if (busy) "Working\u2026" else "Yes, remove access", primary = true, onClick = onRevoke)
                     Action("Cancel", onClick = onCancel)
@@ -222,6 +235,7 @@ private fun ago(iso: String): String {
 
 private fun friendly(e: String?): String = when (e) {
     "not_admin" -> "This device isn't an admin."
+    "cannot_unadmin_self" -> "You can't remove admin from this device."
     "cannot_revoke_self" -> "You can't remove this device's own access."
     "code_not_found" -> "That device is gone already. Refreshing."
     else -> "Couldn't reach the gateway (${e ?: "unknown"})."
