@@ -37,6 +37,14 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.kettchuptv.tv.Routes
 import com.kettchuptv.tv.data.Repository
+import com.kettchuptv.tv.data.Library
+import com.kettchuptv.tv.data.SavedTitle
+import com.kettchuptv.tv.data.WatchEntry
+import com.kettchuptv.tv.data.clockOf
+import com.kettchuptv.tv.ui.components.ProgressBar
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.collectAsState
 import com.kettchuptv.tv.data.model.Episode
 import com.kettchuptv.tv.data.model.Movie
 import com.kettchuptv.tv.data.model.Series
@@ -84,8 +92,11 @@ fun SeriesListScreen(repo: Repository, onNavigate: (String) -> Unit) {
 }
 
 /** One series: header, season picker, episode list. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: (url: String, title: String) -> Unit) {
+fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play) {
+    val watching by Library.watching.collectAsState()
+    val saved by Library.myList.collectAsState()
     var series by remember { mutableStateOf<Series?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var season by remember { mutableIntStateOf(0) }
@@ -109,6 +120,16 @@ fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: (url:
                 val episodes = seasons.getOrNull(season)?.episodes.orEmpty()
                 val compact = LocalCompact.current
                 val g = gutter
+                val image = s.backdrop ?: s.image
+                fun playEpisode(e: Episode) {
+                    val url = e.streamUrl?.takeIf(String::isNotBlank) ?: return
+                    val key = Library.episodeKey(e.id)
+                    Library.started(WatchEntry(key, s.id, isSeries = true, title = s.title, subtitle = e.title, image = e.image ?: image, episodeId = e.id))
+                    onPlay(url, "${s.title} · ${e.title}", key)
+                }
+                // The episode last in progress, found across every season.
+                val last = watching.firstOrNull { it.isSeries && it.titleId == s.id }
+                val lastEpisode = last?.episodeId?.let { eid -> seasons.flatMap { it.episodes.orEmpty() }.firstOrNull { it.id == eid } }
                 LazyColumn(contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         Box(Modifier.fillMaxWidth().height(if (compact) 240.dp else 320.dp)) {
@@ -127,10 +148,17 @@ fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: (url:
                                 Text(it, style = MaterialTheme.typography.bodyLarge, color = K.TextSoft, maxLines = 4,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 760.dp))
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                episodes.firstOrNull { !it.streamUrl.isNullOrBlank() }?.let { e ->
-                                    PrimaryButton("Play ${e.title}".take(40), { onPlay(e.streamUrl!!, "${s.title} · ${e.title}") })
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (last != null && lastEpisode != null && !lastEpisode.streamUrl.isNullOrBlank()) {
+                                    val at = if (last.position >= 30_000) " · ${clockOf(last.position)}" else ""
+                                    PrimaryButton("Resume ${lastEpisode.title}".take(34) + at, { playEpisode(lastEpisode) })
+                                } else episodes.firstOrNull { !it.streamUrl.isNullOrBlank() }?.let { e ->
+                                    PrimaryButton("Play ${e.title}".take(40), { playEpisode(e) })
                                 }
+                                val inList = saved.any { it.id == s.id }
+                                SecondaryButton(if (inList) "\u2713 In My List" else "+ My List", {
+                                    Library.toggle(SavedTitle(s.id, s.title, image, isSeries = true))
+                                })
                                 SecondaryButton("Back", onBack)
                             }
                         }
@@ -144,9 +172,8 @@ fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: (url:
                         Text("No episodes yet.", color = K.TextMuted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = g))
                     }
                     itemsIndexed(episodes, key = { _, e -> e.id }) { i, e ->
-                        EpisodeRow(i + 1, e, Modifier.padding(horizontal = g)) {
-                            e.streamUrl?.takeIf(String::isNotBlank)?.let { onPlay(it, "${s.title} · ${e.title}") }
-                        }
+                        val p = watching.firstOrNull { it.key == Library.episodeKey(e.id) }?.fraction ?: 0f
+                        EpisodeRow(i + 1, e, p, Modifier.padding(horizontal = g)) { playEpisode(e) }
                     }
                 }
             }
@@ -155,11 +182,14 @@ fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: (url:
 }
 
 @Composable
-private fun EpisodeRow(n: Int, e: Episode, modifier: Modifier, onClick: () -> Unit) {
+private fun EpisodeRow(n: Int, e: Episode, progress: Float, modifier: Modifier, onClick: () -> Unit) {
     val compact = LocalCompact.current
     FocusTile(onClick, modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(e.image, e.title, Modifier.width(if (compact) 120.dp else 200.dp).height(if (compact) 68.dp else 112.dp))
+            Box(Modifier.width(if (compact) 120.dp else 200.dp).height(if (compact) 68.dp else 112.dp)) {
+                Artwork(e.image, e.title, Modifier.fillMaxSize())
+                if (progress > 0f) ProgressBar(progress, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("$n. ${e.title}", style = MaterialTheme.typography.titleMedium, color = K.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 e.description?.let {

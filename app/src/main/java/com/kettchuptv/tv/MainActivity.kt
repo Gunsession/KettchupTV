@@ -49,6 +49,9 @@ import com.kettchuptv.tv.ui.screens.RadioScreen
 import com.kettchuptv.tv.ui.screens.SeriesListScreen
 import com.kettchuptv.tv.ui.screens.SeriesScreen
 import com.kettchuptv.tv.ui.screens.SportsScreen
+import com.kettchuptv.tv.ui.screens.SearchScreen
+import com.kettchuptv.tv.ui.screens.MyListScreen
+import com.kettchuptv.tv.data.Library
 import com.kettchuptv.tv.ui.theme.KettchupTheme
 import kotlinx.coroutines.launch
 
@@ -61,13 +64,14 @@ class KettchupApp : Application() {
         // Gateway address: cached value now, fresh copy from GitHub in the background.
         ServerConfig.init(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { ServerConfig.refresh(this@KettchupApp) }
+        Library.init(this)
         val session = Session(this)
         // Sent on every call; the gateway serves only devices an admin approved.
         val headers = mapOf(
             "X-Device-Key" to session.deviceKey,
             "X-Device-Name" to "${Build.MANUFACTURER} ${Build.MODEL}".filter { it.code in 32..126 }.take(80),
         )
-        repo = Repository(NovaApi.create(BuildConfig.API_BASE, headers), NovaApi.create(BuildConfig.CONTENT_BASE, headers), session)
+        repo = Repository(NovaApi.create(BuildConfig.API_BASE, headers), NovaApi.create(BuildConfig.CONTENT_BASE, headers), session, cacheDir)
         // Gateway mode: no login screen. Seed a placeholder session so the app is
         // "signed in"; the gateway replaces these with the real shared account.
         if (BuildConfig.NO_LOGIN && !repo.session.isSignedIn) repo.session.save("gateway", "gateway")
@@ -81,12 +85,15 @@ object Routes {
     const val SPORTS = "sports"
     const val RADIO = "radio"
     const val SERIES_LIST = "series"
+    const val SEARCH = "search"
+    const val MY_LIST = "mylist"
     const val SERIES = "series/{id}"
     const val MOVIE = "movie/{id}"
-    const val PLAYER = "player?url={url}&title={title}"
+    const val PLAYER = "player?url={url}&title={title}&key={key}"
     fun movie(id: String) = "movie/${Uri.encode(id)}"
     fun series(id: String) = "series/${Uri.encode(id)}"
-    fun player(url: String, title: String) = "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}"
+    fun player(url: String, title: String, key: String = "") =
+        "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}&key=${Uri.encode(key)}"
 }
 
 class MainActivity : ComponentActivity() {
@@ -125,6 +132,7 @@ private fun AppNav(repo: Repository) {
     val scope = rememberCoroutineScope()
     val start = if (BuildConfig.NO_LOGIN || repo.session.isSignedIn) Routes.HOME else Routes.LOGIN
     val play: (String, String) -> Unit = { url, title -> nav.navigate(Routes.player(url, title)) }
+    val playSaved: (String, String, String) -> Unit = { url, title, key -> nav.navigate(Routes.player(url, title, key)) }
     val signOut: () -> Unit = { scope.launch { repo.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) } } }
 
     NavHost(nav, startDestination = start) {
@@ -132,23 +140,27 @@ private fun AppNav(repo: Repository) {
             LoginScreen(repo) { nav.navigate(Routes.HOME) { popUpTo(Routes.LOGIN) { inclusive = true } } }
         }
         tab(Tab.Home, nav, signOut) { HomeScreen(repo, onNavigate = { nav.navigate(it) }, onSignOut = signOut) }
-        tab(Tab.Live, nav, signOut) { LiveTvScreen(repo, onPlay = play) }
-        tab(Tab.Sports, nav, signOut) { SportsScreen(repo, onPlay = play) }
+        tab(Tab.Search, nav, signOut) { SearchScreen(repo, onNavigate = { nav.navigate(it) }) }
         tab(Tab.Series, nav, signOut) { SeriesListScreen(repo, onNavigate = { nav.navigate(it) }) }
-        tab(Tab.Radio, nav, signOut) { RadioScreen(repo) }
+        tab(Tab.Sports, nav, signOut) { SportsScreen(repo, onPlay = play) }
+        tab(Tab.MyList, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }) }
+        // Live TV and Radio are off the tab bar: the shared account has no live package.
+        composable(Routes.LIVE) { LiveTvScreen(repo, onPlay = play) }
+        composable(Routes.RADIO) { RadioScreen(repo) }
         composable(Routes.MOVIE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
-            MovieScreen(repo, e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onPlay = play)
+            MovieScreen(repo, e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onPlay = playSaved)
         }
         composable(Routes.SERIES, listOf(navArgument("id") { type = NavType.StringType })) { e ->
-            SeriesScreen(repo, e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onPlay = play)
+            SeriesScreen(repo, e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() }, onPlay = playSaved)
         }
         composable(
             Routes.PLAYER,
             listOf(
                 navArgument("url") { type = NavType.StringType; defaultValue = "" },
                 navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                navArgument("key") { type = NavType.StringType; defaultValue = "" },
             ),
-        ) { e -> PlayerScreen(e.arguments?.getString("url").orEmpty(), e.arguments?.getString("title").orEmpty(), onBack = { nav.popBackStack() }) }
+        ) { e -> PlayerScreen(e.arguments?.getString("url").orEmpty(), e.arguments?.getString("title").orEmpty(), e.arguments?.getString("key").orEmpty(), onBack = { nav.popBackStack() }) }
     }
 }
 

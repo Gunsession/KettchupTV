@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.kettchuptv.tv.Routes
+import com.kettchuptv.tv.data.Library
+import androidx.compose.runtime.collectAsState
 import com.kettchuptv.tv.data.Repository
 import com.kettchuptv.tv.data.model.Channel
 import com.kettchuptv.tv.data.model.Movie
@@ -56,6 +58,8 @@ fun titleRoute(m: Movie) =
 @Composable
 fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> Unit) {
     var data by remember { mutableStateOf<HomeData?>(null) }
+    val watching by Library.watching.collectAsState()
+    val saved by Library.myList.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -81,6 +85,8 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
                 if (d.channels.isEmpty() && featured != null) FeaturedHero(featured, onOpen = { onNavigate(titleRoute(featured)) }, onSignOut = onSignOut)
                 else Hero(d.channels.firstOrNull(), onWatch = { onNavigate(Routes.LIVE) }, onSignOut = onSignOut)
             }
+            if (watching.isNotEmpty()) item { ContinueWatchingRow(watching, onNavigate) }
+            if (saved.isNotEmpty()) item { MyListRow(saved, onNavigate) }
             if (d.channels.isEmpty() && d.rows.isEmpty()) item { CenterMessage("Nothing in your packages yet.") }
             if (d.channels.isNotEmpty()) item {
                 Column(Modifier.padding(start = g)) {

@@ -42,6 +42,11 @@ import androidx.tv.material3.Text
 import com.kettchuptv.tv.ui.components.Pressable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.LaunchedEffect
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import com.kettchuptv.tv.data.Library
+import kotlinx.coroutines.delay
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
@@ -51,7 +56,7 @@ import com.kettchuptv.tv.ui.components.CenterMessage
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(url: String, title: String, onBack: () -> Unit) {
+fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
     if (url.isBlank()) { CenterMessage("No stream for this item."); return }
     val context = LocalContext.current
     val player = remember {
@@ -63,9 +68,24 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit) {
                     .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
                     .build()
             )
+            // Pick up where this title was left.
+            Library.resumeAt(key).takeIf { it > 0 }?.let { seekTo(it) }
             playWhenReady = true
             prepare()
         }
+    }
+    fun saveProgress() {
+        val d = player.duration
+        if (key.isNotBlank() && d != C.TIME_UNSET && d > 0) Library.progress(key, player.currentPosition, d)
+    }
+    // Save every 10 s while open and whenever playback pauses.
+    LaunchedEffect(player) { while (true) { delay(10_000); saveProgress() } }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveProgress() }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
     }
     val activity = context as? Activity
     DisposableEffect(Unit) {
@@ -75,6 +95,7 @@ fun PlayerScreen(url: String, title: String, onBack: () -> Unit) {
         bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
+            saveProgress()
             player.release()
             bars?.show(WindowInsetsCompat.Type.systemBars())
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

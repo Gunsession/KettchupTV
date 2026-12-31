@@ -28,8 +28,10 @@ sealed interface LoginResult {
  * [account] is the /mobile/v2 base (ConnectMobile: login, sports, radio);
  * [content] is the /stb/v2 base (channels, EPG, VOD), matching the 1.x app.
  */
-class Repository(private val account: NovaApi, private val content: NovaApi, val session: Session) {
+class Repository(private val account: NovaApi, private val content: NovaApi, val session: Session, cacheDir: java.io.File) {
     private val gson = Gson()
+    /** Every title, for search. */
+    val catalog = Catalog(this, java.io.File(cacheDir, "catalog.json"))
     var menu: List<MenuItem> = emptyList()
         private set
 

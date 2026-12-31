@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -44,10 +46,10 @@ val gutter: Dp @Composable get() = if (LocalCompact.current) 16.dp else 56.dp
 
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Home(Routes.HOME, "Home", Icons.Filled.Home),
-    Live(Routes.LIVE, "Live TV", Icons.Filled.LiveTv),
-    Sports(Routes.SPORTS, "Sports", Icons.Filled.SportsSoccer),
+    Search(Routes.SEARCH, "Search", Icons.Filled.Search),
     Series(Routes.SERIES_LIST, "Series", Icons.Filled.VideoLibrary),
-    Radio(Routes.RADIO, "Radio", Icons.Filled.Radio),
+    Sports(Routes.SPORTS, "Sports", Icons.Filled.SportsSoccer),
+    MyList(Routes.MY_LIST, "My List", Icons.Filled.BookmarkBorder),
 }
 
 /** Top-level frame: side rail on TV, bottom tab bar on compact touch screens. */

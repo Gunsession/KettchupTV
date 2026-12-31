@@ -1,0 +1,122 @@
+package com.kettchuptv.tv.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Text
+import com.kettchuptv.tv.data.Repository
+import com.kettchuptv.tv.data.model.Movie
+import com.kettchuptv.tv.ui.components.CenterMessage
+import com.kettchuptv.tv.ui.components.LocalCompact
+import com.kettchuptv.tv.ui.components.ProgressBar
+import com.kettchuptv.tv.ui.components.SecondaryButton
+import com.kettchuptv.tv.ui.components.gutter
+import com.kettchuptv.tv.ui.theme.K
+
+@Composable
+fun SearchScreen(repo: Repository, onNavigate: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var titles by remember { mutableStateOf<List<Movie>?>(null) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(attempt) {
+        failed = false
+        runCatching { repo.catalog.all { progress = it } }
+            .onSuccess { if (it.isEmpty()) failed = true else titles = it }
+            .onFailure { failed = true }
+    }
+    val all = titles
+    val results = remember(query, all) { all?.let { repo.catalog.search(it, query) }.orEmpty() }
+    val g = gutter
+    val compact = LocalCompact.current
+    val focus = LocalFocusManager.current
+
+    Column(Modifier.fillMaxSize().padding(top = if (compact) 16.dp else 32.dp)) {
+        SearchField(query, { query = it }, onDone = { focus.clearFocus() },
+            modifier = Modifier.padding(horizontal = g).widthIn(max = 720.dp).fillMaxWidth())
+        Box(Modifier.fillMaxSize()) {
+            when {
+                failed -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("Couldn't load the catalogue.", color = K.TextSoft, style = MaterialTheme.typography.bodyLarge)
+                    SecondaryButton("Try again", { attempt++ }, Modifier.padding(top = 16.dp))
+                }
+                all == null -> Column(Modifier.fillMaxSize().padding(horizontal = g), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("Loading the catalogue… ${(progress * 100).toInt()}%", color = K.TextSoft, style = MaterialTheme.typography.bodyLarge)
+                    ProgressBar(progress, Modifier.padding(top = 14.dp).widthIn(max = 360.dp).fillMaxWidth().height(6.dp))
+                }
+                query.isBlank() -> CenterMessage("Search ${all.size} movies and series by title.")
+                results.isEmpty() -> CenterMessage("Nothing matches \u201c${query.trim()}\u201d.")
+                else -> LazyVerticalGrid(
+                    columns = GridCells.Adaptive(if (compact) 150.dp else 200.dp),
+                    contentPadding = PaddingValues(start = g, end = g, top = 20.dp, bottom = 32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    items(results, key = { it.id }) { m ->
+                        MovieCard(m, Modifier.fillMaxWidth(), width = if (compact) 150.dp else 200.dp) { onNavigate(titleRoute(m)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchField(value: String, onChange: (String) -> Unit, onDone: () -> Unit, modifier: Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier.height(56.dp)
+            .background(K.Surface, RoundedCornerShape(12.dp))
+            .border(BorderStroke(if (focused) 3.dp else 1.dp, if (focused) Color.White else K.Line), RoundedCornerShape(12.dp))
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) Text("Search movies and series", style = MaterialTheme.typography.bodyLarge, color = K.TextMuted)
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onDone() }),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = K.Text),
+            cursorBrush = SolidColor(K.Accent),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        )
+    }
+}
