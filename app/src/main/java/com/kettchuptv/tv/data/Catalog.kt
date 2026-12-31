@@ -47,6 +47,9 @@ class Catalog(private val repo: Repository, private val file: File) {
         titles
     }
 
+    /** Drops the cached catalogue so the next load fetches fresh titles. */
+    suspend fun forget() = lock.withLock { cached = null; index = null; withContext(Dispatchers.IO) { file.delete() } }
+
     /** Titles matching every word of [query]; exact and prefix matches first. */
     fun search(titles: List<Movie>, query: String): List<Movie> {
         val q = norm(query)

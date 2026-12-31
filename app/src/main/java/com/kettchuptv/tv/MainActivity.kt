@@ -50,6 +50,7 @@ import com.kettchuptv.tv.ui.screens.SeriesListScreen
 import com.kettchuptv.tv.ui.screens.SeriesScreen
 import com.kettchuptv.tv.ui.screens.AdminScreen
 import com.kettchuptv.tv.ui.screens.GenreBrowser
+import com.kettchuptv.tv.ui.screens.SettingsScreen
 import com.kettchuptv.tv.data.AdminApi
 import com.kettchuptv.tv.ui.screens.SearchScreen
 import com.kettchuptv.tv.ui.screens.MyListScreen
@@ -88,6 +89,7 @@ object Routes {
     const val HOME = "home"
     const val LIVE = "live"
     const val ADMIN = "admin"
+    const val SETTINGS = "settings"
     const val MOVIES = "movies"
     const val RADIO = "radio"
     const val SERIES_LIST = "series"
@@ -150,7 +152,8 @@ private fun AppNav(repo: Repository) {
         tab(Tab.Movies, nav, signOut) { GenreBrowser(repo, series = false, onNavigate = { nav.navigate(it) }) }
         tab(Tab.Series, nav, signOut) { GenreBrowser(repo, series = true, onNavigate = { nav.navigate(it) }) }
         tab(Tab.MyList, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }) }
-        tab(Tab.Admin, nav, signOut) { AdminScreen() }
+        tab(Tab.Settings, nav, signOut) { SettingsScreen(repo, onAdmin = { nav.navigate(Routes.ADMIN) }) }
+        tab(Tab.Settings, nav, signOut, route = Routes.ADMIN) { AdminScreen() }
         // Live TV and Radio are off the tab bar: the shared account has no live package.
         composable(Routes.LIVE) { LiveTvScreen(repo, onPlay = play) }
         composable(Routes.RADIO) { RadioScreen(repo) }
@@ -172,12 +175,12 @@ private fun AppNav(repo: Repository) {
 }
 
 /** A top-level destination wrapped in the rail / bottom bar. Switching tabs keeps one copy of each on the stack. */
-private fun NavGraphBuilder.tab(t: Tab, nav: NavHostController, onSignOut: () -> Unit, content: @Composable () -> Unit) {
-    composable(t.route) {
+private fun NavGraphBuilder.tab(t: Tab, nav: NavHostController, onSignOut: () -> Unit, route: String = t.route, content: @Composable () -> Unit) {
+    composable(route) {
         AppScaffold(
             current = t,
             onTab = { to ->
-                if (to != t) nav.navigate(to.route) {
+                if (to != t || route != t.route) nav.navigate(to.route) {
                     popUpTo(Routes.HOME) { saveState = true }
                     launchSingleTop = true
                     restoreState = true

@@ -28,13 +28,19 @@ object Updater {
 
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
+    /** Set by Settings' "Check for updates"; UpdatePrompt shows it right away. */
+    val offer = kotlinx.coroutines.flow.MutableStateFlow<Release?>(null)
+
     /** The latest release if it is newer than this build, otherwise null. Never throws. */
-    suspend fun check(): Release? = withContext(Dispatchers.IO) {
+    suspend fun check(): Release? = checkNow().getOrNull()
+
+    /** Like [check], but a failure (no connection, GitHub down) comes back as a failure. */
+    suspend fun checkNow(): Result<Release?> = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder().url("https://api.github.com/repos/$REPO/releases/latest")
                 .header("Accept", "application/vnd.github+json").build()
             http.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return@runCatching null
+                check(res.isSuccessful) { "HTTP ${res.code}" }
                 val o = JsonParser.parseString(res.body!!.string()).asJsonObject
                 val version = o.get("tag_name").asString.removePrefix("v")
                 if (!isNewer(version, BuildConfig.VERSION_NAME)) return@runCatching null
@@ -42,7 +48,7 @@ object Updater {
                     .firstOrNull { it.get("name").asString.endsWith(".apk") } ?: return@runCatching null
                 Release(version, asset.get("browser_download_url").asString, o.get("body")?.takeIf { !it.isJsonNull }?.asString.orEmpty())
             }
-        }.getOrNull()
+        }
     }
 
     /** Downloads into the app's private cache, reporting 0..1 progress. */

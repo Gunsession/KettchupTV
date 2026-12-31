@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,14 +53,13 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Movies(Routes.MOVIES, "Movies", Icons.Filled.Movie),
     Series(Routes.SERIES_LIST, "Series", Icons.Filled.VideoLibrary),
     MyList(Routes.MY_LIST, "My List", Icons.Filled.BookmarkBorder),
-    Admin(Routes.ADMIN, "Admin", Icons.Filled.AdminPanelSettings),
+    Settings(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 }
 
 /** Top-level frame: side rail on TV, bottom tab bar on compact touch screens. */
 @Composable
 fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, content: @Composable () -> Unit) {
-    val isAdmin by com.kettchuptv.tv.data.AdminApi.isAdmin.collectAsState()
-    val tabs = Tab.entries.filter { it != Tab.Admin || isAdmin }
+    val tabs = Tab.entries
     if (LocalCompact.current) {
         Column(Modifier.fillMaxSize().background(K.Ground)) {
             Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { content() }

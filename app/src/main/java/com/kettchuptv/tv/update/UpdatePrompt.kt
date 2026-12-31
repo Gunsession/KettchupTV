@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,8 @@ fun UpdatePrompt() {
     var message by remember { mutableStateOf<String?>(null) }
 
     var snoozed by remember { mutableStateOf(false) }
+    val offered by Updater.offer.collectAsState()
+    LaunchedEffect(offered) { offered?.let { release = it; Updater.offer.value = null } }
     LaunchedEffect(release) {
         if (release != null) return@LaunchedEffect
         if (snoozed) { kotlinx.coroutines.delay(30 * 60_000L); snoozed = false }
