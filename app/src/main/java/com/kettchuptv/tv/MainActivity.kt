@@ -48,7 +48,8 @@ import com.kettchuptv.tv.ui.screens.PlayerScreen
 import com.kettchuptv.tv.ui.screens.RadioScreen
 import com.kettchuptv.tv.ui.screens.SeriesListScreen
 import com.kettchuptv.tv.ui.screens.SeriesScreen
-import com.kettchuptv.tv.ui.screens.SportsScreen
+import com.kettchuptv.tv.ui.screens.AdminScreen
+import com.kettchuptv.tv.data.AdminApi
 import com.kettchuptv.tv.ui.screens.SearchScreen
 import com.kettchuptv.tv.ui.screens.MyListScreen
 import com.kettchuptv.tv.data.Library
@@ -70,7 +71,10 @@ class KettchupApp : Application() {
         val headers = mapOf(
             "X-Device-Key" to session.deviceKey,
             "X-Device-Name" to "${Build.MANUFACTURER} ${Build.MODEL}".filter { it.code in 32..126 }.take(80),
+            "X-App-Version" to BuildConfig.VERSION_NAME,
         )
+        AdminApi.init(headers)
+        if (BuildConfig.NO_LOGIN) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { AdminApi.refreshRole() }
         repo = Repository(NovaApi.create(BuildConfig.API_BASE, headers), NovaApi.create(BuildConfig.CONTENT_BASE, headers), session, cacheDir)
         // Gateway mode: no login screen. Seed a placeholder session so the app is
         // "signed in"; the gateway replaces these with the real shared account.
@@ -82,7 +86,7 @@ object Routes {
     const val LOGIN = "login"
     const val HOME = "home"
     const val LIVE = "live"
-    const val SPORTS = "sports"
+    const val ADMIN = "admin"
     const val RADIO = "radio"
     const val SERIES_LIST = "series"
     const val SEARCH = "search"
@@ -142,8 +146,8 @@ private fun AppNav(repo: Repository) {
         tab(Tab.Home, nav, signOut) { HomeScreen(repo, onNavigate = { nav.navigate(it) }, onSignOut = signOut) }
         tab(Tab.Search, nav, signOut) { SearchScreen(repo, onNavigate = { nav.navigate(it) }) }
         tab(Tab.Series, nav, signOut) { SeriesListScreen(repo, onNavigate = { nav.navigate(it) }) }
-        tab(Tab.Sports, nav, signOut) { SportsScreen(repo, onPlay = play) }
         tab(Tab.MyList, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }) }
+        tab(Tab.Admin, nav, signOut) { AdminScreen() }
         // Live TV and Radio are off the tab bar: the shared account has no live package.
         composable(Routes.LIVE) { LiveTvScreen(repo, onPlay = play) }
         composable(Routes.RADIO) { RadioScreen(repo) }

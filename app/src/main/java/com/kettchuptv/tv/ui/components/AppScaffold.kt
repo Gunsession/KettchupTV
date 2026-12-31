@@ -24,9 +24,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,13 +50,15 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Home(Routes.HOME, "Home", Icons.Filled.Home),
     Search(Routes.SEARCH, "Search", Icons.Filled.Search),
     Series(Routes.SERIES_LIST, "Series", Icons.Filled.VideoLibrary),
-    Sports(Routes.SPORTS, "Sports", Icons.Filled.SportsSoccer),
     MyList(Routes.MY_LIST, "My List", Icons.Filled.BookmarkBorder),
+    Admin(Routes.ADMIN, "Admin", Icons.Filled.AdminPanelSettings),
 }
 
 /** Top-level frame: side rail on TV, bottom tab bar on compact touch screens. */
 @Composable
 fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, content: @Composable () -> Unit) {
+    val isAdmin by com.kettchuptv.tv.data.AdminApi.isAdmin.collectAsState()
+    val tabs = Tab.entries.filter { it != Tab.Admin || isAdmin }
     if (LocalCompact.current) {
         Column(Modifier.fillMaxSize().background(K.Ground)) {
             Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { content() }
@@ -62,7 +66,7 @@ fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, conte
                 Modifier.fillMaxWidth().background(K.Rail).navigationBarsPadding().height(64.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Tab.entries.forEach { t ->
+                tabs.forEach { t ->
                     Pressable(
                         { onTab(t) }, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp),
                         color = K.Rail, focusedColor = K.SurfaceHi, focusScale = 1f, outline = false,
@@ -88,7 +92,7 @@ fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, conte
                     contentDescription = "Odyssey", modifier = Modifier.size(48.dp),
                 )
                 Spacer(Modifier.height(22.dp))
-                Tab.entries.forEach { t -> RailButton(t.icon, t.label, t == current) { onTab(t) } }
+                tabs.forEach { t -> RailButton(t.icon, t.label, t == current) { onTab(t) } }
                 Spacer(Modifier.weight(1f))
                 if (!com.kettchuptv.tv.BuildConfig.NO_LOGIN)
                     RailButton(Icons.AutoMirrored.Filled.Logout, "Sign out", false, onSignOut)

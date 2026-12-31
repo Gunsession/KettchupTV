@@ -117,6 +117,27 @@ function send(res, status, contentType, body) {
   res.end(body);
 }
 
+// --- admin API: only devices marked "admin": true in devices.json ------------
+async function admin(req, res, path, selfKey, device) {
+  const json = (status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
+  if (path === '/admin/me') return json(200, { admin: !!device.admin });
+  if (!device.admin) return json(403, { error: 'not_admin' });
+  if (path === '/admin/devices' && req.method === 'GET') return json(200, { self: devices.codeOf(selfKey), ...devices.listAll() });
+  if (req.method !== 'POST') return json(405, { error: 'method' });
+  let body = {};
+  try { body = JSON.parse(await readBody(req) || '{}'); } catch (_) {}
+  const code = String(body.code || '');
+  try {
+    if (path === '/admin/approve') devices.approve(code, String(body.label || '').slice(0, 60));
+    else if (path === '/admin/deny') devices.deny(code);
+    else if (path === '/admin/revoke') devices.revoke(code, selfKey);
+    else if (path === '/admin/rename') devices.rename(code, body.label);
+    else return json(404, { error: 'not_found' });
+  } catch (e) { return json(400, { error: e.message }); }
+  console.log(`[gateway] admin ${path} ${code} by ${devices.codeOf(selfKey)}`);
+  return json(200, { ok: true, ...devices.listAll() });
+}
+
 const server = http.createServer(async (req, res) => {
   const started = Date.now();
   let path = '/';
@@ -129,13 +150,15 @@ const server = http.createServer(async (req, res) => {
         JSON.stringify({ ok: true, service: 'kettchup-gateway', account: EMAIL ? 'configured' : 'missing' }));
     }
 
-    if (DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/'))) {
-      const v = devices.check(String(req.headers['x-device-key'] || '').toLowerCase(),
-        String(req.headers['x-device-name'] || '').slice(0, 80), clientIp(req));
+    const deviceKey = String(req.headers['x-device-key'] || '').toLowerCase();
+    if ((DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/'))) || path.startsWith('/admin/')) {
+      const v = devices.check(deviceKey, String(req.headers['x-device-name'] || '').slice(0, 80), clientIp(req),
+        String(req.headers['x-app-version'] || '').slice(0, 20));
       if (!v.ok) {
         console.log(`[gateway] ${v.status} ${req.method} ${path} ${v.body.error}${v.body.code ? ' ' + v.body.code : ''}`);
         return send(res, v.status, 'application/json', JSON.stringify(v.body));
       }
+      if (path.startsWith('/admin/')) return admin(req, res, path, deviceKey, v.device);
     }
 
     // --- stb (content) endpoints: GET with creds in the query string ---------

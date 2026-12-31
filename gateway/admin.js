@@ -4,6 +4,7 @@
 //   node admin.js approve <CODE> [label]  approve by the 6-character code the app shows
 //   node admin.js list                    approved devices
 //   node admin.js revoke <CODE>           remove an approved device
+//   node admin.js admin <CODE> [off]      let a device use the in-app admin screen
 try { if (process.loadEnvFile) process.loadEnvFile(); } catch (_) {}
 const d = require('./devices');
 
@@ -51,7 +52,15 @@ switch (cmd) {
     console.log(`Revoked ${d.codeOf(key)} ${gone.label || ''}`);
     break;
   }
+  case 'admin': {
+    const a = d.read(d.DEVICES);
+    const key = one(byCode(a, arg), 'approved');
+    a[key].admin = rest[0] !== 'off';
+    d.write(d.DEVICES, a);
+    console.log(`${d.codeOf(key)} admin ${a[key].admin ? 'on' : 'off'}`);
+    break;
+  }
   default:
-    console.log('Usage: node admin.js pending | list | approve <CODE> [label] | revoke <CODE>');
+    console.log('Usage: node admin.js pending | list | approve <CODE> [label] | revoke <CODE> | admin <CODE> [off]');
     process.exit(cmd ? 1 : 0);
 }

@@ -7,6 +7,7 @@ const path = require('path');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const DEVICES = path.join(DATA_DIR, 'devices.json');
 const PENDING = path.join(DATA_DIR, 'pending.json');
+const SEEN = path.join(DATA_DIR, 'seen.json');
 const KEY_RE = /^[a-f0-9]{32,64}$/;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -33,24 +34,68 @@ const codeOf = (key) => key.slice(0, 6).toUpperCase();
 
 // Pending writes are throttled per key so a blocked app polling doesn't hammer the disk.
 const lastNoted = new Map();
-function notePending(key, name, ip) {
+function notePending(key, name, ip, version) {
   const now = Date.now();
   if (now - (lastNoted.get(key) || 0) < 60_000) return;
   lastNoted.set(key, now);
   const p = read(PENDING);
   const iso = new Date(now).toISOString();
-  p[key] = { code: codeOf(key), name: name || p[key]?.name || '', ip, firstSeen: p[key]?.firstSeen || iso, lastSeen: iso };
+  p[key] = { code: codeOf(key), name: name || p[key]?.name || '', ip, version: version || p[key]?.version || '', firstSeen: p[key]?.firstSeen || iso, lastSeen: iso };
   write(PENDING, p);
 }
 
+// Last activity of approved devices, kept apart from devices.json so approvals stay readable.
+let seen = read(SEEN);
+let seenDirty = false;
+function noteSeen(key, name, ip, version) {
+  const s = seen[key] || {};
+  const now = new Date().toISOString();
+  if (s.ip !== ip || s.version !== version || !s.lastSeen || Date.now() - Date.parse(s.lastSeen) > 60_000) {
+    seen[key] = { name: name || s.name || '', ip, version: version || s.version || '', firstSeen: s.firstSeen || now, lastSeen: now };
+    seenDirty = true;
+  }
+}
+setInterval(() => { if (seenDirty) { seenDirty = false; write(SEEN, seen); } }, 15_000).unref();
+
 /** Returns { ok: true, device } or { ok: false, status, body }. */
-function check(key, name, ip) {
+function check(key, name, ip, version) {
   if (!key) return { ok: false, status: 401, body: { error: 'device_key_missing' } };
   if (!KEY_RE.test(key)) return { ok: false, status: 401, body: { error: 'device_key_invalid' } };
   const d = approved()[key];
-  if (d) return { ok: true, device: d };
-  notePending(key, name, ip);
+  if (d) { noteSeen(key, name, ip, version); return { ok: true, device: d }; }
+  notePending(key, name, ip, version);
   return { ok: false, status: 403, body: { error: 'device_not_approved', code: codeOf(key) } };
 }
 
-module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, codeOf };
+// --- admin operations (used by admin.js and the in-app admin screen) ---------
+const byCode = (obj, code) => Object.keys(obj).filter((k) => codeOf(k) === String(code || '').toUpperCase());
+function one(obj, code) {
+  const keys = byCode(obj, code);
+  if (keys.length !== 1) throw new Error(keys.length ? 'code_ambiguous' : 'code_not_found');
+  return keys[0];
+}
+function listAll() {
+  const a = read(DEVICES), p = read(PENDING);
+  return {
+    pending: Object.entries(p).map(([k, v]) => ({ code: codeOf(k), name: v.name || '', ip: v.ip || '', version: v.version || '', firstSeen: v.firstSeen || '', lastSeen: v.lastSeen || '' }))
+      .sort((x, y) => y.lastSeen.localeCompare(x.lastSeen)),
+    approved: Object.entries(a).map(([k, v]) => ({ code: codeOf(k), label: v.label || '', name: v.name || seen[k]?.name || '', admin: !!v.admin, approvedAt: v.approvedAt || '',
+      ip: seen[k]?.ip || '', version: seen[k]?.version || '', lastSeen: seen[k]?.lastSeen || '' }))
+      .sort((x, y) => (y.lastSeen || y.approvedAt).localeCompare(x.lastSeen || x.approvedAt)),
+  };
+}
+function approve(code, label) {
+  const p = read(PENDING); const key = one(p, code); const a = read(DEVICES);
+  a[key] = { label: label || p[key].name || '', name: p[key].name || '', approvedAt: new Date().toISOString() };
+  write(DEVICES, a); delete p[key]; write(PENDING, p);
+  return a[key];
+}
+function deny(code) { const p = read(PENDING); const key = one(p, code); delete p[key]; write(PENDING, p); lastNoted.delete(key); }
+function revoke(code, selfKey) {
+  const a = read(DEVICES); const key = one(a, code);
+  if (key === selfKey) throw new Error('cannot_revoke_self');
+  const gone = a[key]; delete a[key]; write(DEVICES, a); return gone;
+}
+function rename(code, label) { const a = read(DEVICES); const key = one(a, code); a[key].label = String(label || '').slice(0, 60); write(DEVICES, a); }
+
+module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, codeOf, listAll, approve, deny, revoke, rename };
