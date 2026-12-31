@@ -148,7 +148,7 @@ const server = http.createServer(async (req, res) => {
 
     if (path === '/' || path === '/health') {
       return send(res, 200, 'application/json',
-        JSON.stringify({ ok: true, service: 'kettchup-gateway', account: EMAIL ? 'configured' : 'missing' }));
+        JSON.stringify({ ok: true, service: 'odyssey-gateway', account: EMAIL ? 'configured' : 'missing' }));
     }
 
     const deviceKey = String(req.headers['x-device-key'] || '').toLowerCase();
