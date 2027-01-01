@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 object Updater {
     const val REPO = "Gunsession/KettchupTV"
-    const val APK_NAME = "KettchupTT.apk"
+    const val APK_NAME = "Odyssey.apk"
 
     data class Release(val version: String, val apkUrl: String, val notes: String)
 
@@ -60,7 +60,7 @@ object Updater {
     /** Downloads into the app's private cache, reporting progress, speed and time left. */
     suspend fun download(context: Context, r: Release, onProgress: (Progress) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val out = File(dir, "kettchup-${r.version}.apk")
+        val out = File(dir, "odyssey-${r.version}.apk")
         http.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { res ->
             check(res.isSuccessful) { "Download failed (${res.code})" }
             val body = res.body!!
