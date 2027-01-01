@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import java.security.MessageDigest
+import java.net.HttpURLConnection
+import java.net.URL
 
 /** Checks the app is signed with our release key. A modified, re-signed copy fails this. */
 internal object Integrity {
@@ -17,4 +19,17 @@ internal object Integrity {
         else pm.getPackageInfo(c.packageName, PackageManager.GET_SIGNATURES).signatures
         certs.orEmpty().any { sig -> MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } == RELEASE_CERT }
     }.getOrDefault(false)
+
+    /** Best-effort synchronous POST of a crash trace, run on the dying thread (a few seconds max). */
+    fun postCrash(root: String, deviceKey: String, text: String) {
+        if (root.isBlank()) return
+        val c = URL(root + "social/crash").openConnection() as HttpURLConnection
+        c.requestMethod = "POST"; c.connectTimeout = 3000; c.readTimeout = 3000; c.doOutput = true
+        c.setRequestProperty("Content-Type", "application/json")
+        c.setRequestProperty("X-Device-Key", deviceKey)
+        val body = org.json.JSONObject().put("text", text).toString().toByteArray()
+        c.outputStream.use { it.write(body) }
+        c.inputStream.use { it.read() }
+        c.disconnect()
+    }
 }

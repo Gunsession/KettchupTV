@@ -87,8 +87,12 @@ class OdysseyApp : Application() {
         // Crash reports: save the stack trace now, send it to the admins on the next start.
         val crashFile = java.io.File(filesDir, "crash.txt")
         val previous = Thread.getDefaultUncaughtExceptionHandler()
+        val deviceKeyForCrash = Session(this).deviceKey
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
-            runCatching { crashFile.writeText("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n" + android.util.Log.getStackTraceString(e).take(3800)) }
+            val report = "v${BuildConfig.VERSION_NAME} ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n" + android.util.Log.getStackTraceString(e).take(3800)
+            runCatching { crashFile.writeText(report) }
+            // Upload straight away: an early crash loop dies before a background send would finish.
+            runCatching { Integrity.postCrash(ServerConfig.root, deviceKeyForCrash, report) }
             previous?.uncaughtException(t, e)
         }
         // Gateway address: cached value now, fresh copy from GitHub in the background.

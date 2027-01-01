@@ -34,3 +34,9 @@
 # Kotlin metadata, coroutines.
 -keepclassmembers class kotlin.Metadata { *; }
 -dontwarn kotlinx.**
+
+# Keep line numbers so an uploaded crash trace can be decoded with mapping.txt (retrace).
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+# The crash uploader must stay intact so it runs even while the app is dying.
+-keep class com.odyssey.tv.Integrity { *; }
