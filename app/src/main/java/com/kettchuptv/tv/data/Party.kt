@@ -66,7 +66,8 @@ object Party {
     suspend fun voice(id: String, on: Boolean): String? = withContext(Dispatchers.IO) {
         runCatching { val (c, b) = call("voice", mapOf("id" to id, "on" to on)); if (c == 200) null else (gson.fromJson(b, Map::class.java)["error"] as? String ?: "error") }.getOrDefault("offline")
     }
-    suspend fun signal(id: String, to: String, data: String) = withContext(Dispatchers.IO) { runCatching { call("signal", mapOf("id" to id, "to" to to, "data" to data)) } }
+    /** True when delivered; false on 429 or no connection (the caller retries). */
+    suspend fun signal(id: String, to: String, data: String): Boolean = withContext(Dispatchers.IO) { runCatching { call("signal", mapOf("id" to id, "to" to to, "data" to data)).first == 200 }.getOrDefault(false) }
     suspend fun turn(id: String): TurnCreds? = withContext(Dispatchers.IO) {
         runCatching { val (c, b) = call("turn", mapOf("id" to id)); if (c == 200) gson.fromJson(b, TurnCreds::class.java) else null }.getOrNull()
     }

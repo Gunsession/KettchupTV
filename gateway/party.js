@@ -96,7 +96,8 @@ function signal(key, b) {
   if (!p.voice.has(key)) throw new Error('not_in_voice');
   const to = [...p.voice].find((k) => devices.codeOf(k) === String(b.to || '').toUpperCase());
   if (!to) throw new Error('not_in_voice');
-  const data = String(b.data || '').slice(0, 16_000);
+  const data = String(b.data || '');
+  if (data.length > 16_000) throw new Error('signal_too_big');
   const l = p.signals.get(to) || [];
   l.push({ from: devices.codeOf(key), data });
   p.signals.set(to, l.slice(-200));

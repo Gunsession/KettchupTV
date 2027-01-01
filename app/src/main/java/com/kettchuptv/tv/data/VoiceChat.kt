@@ -43,7 +43,9 @@ object VoiceChat {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
-    private data class Sig(val type: String, val sdp: String? = null, val mid: String? = null, val idx: Int = 0, val cand: String? = null)
+    private data class Cand(val mid: String? = null, val idx: Int = 0, val cand: String? = null)
+    /** type: offer, answer, or ices (a bundle of ICE candidates, sent together to spare the server). */
+    private data class Sig(val type: String, val sdp: String? = null, val ices: List<Cand>? = null)
 
     private fun ensureFactory(context: Context): PeerConnectionFactory = factory ?: run {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.applicationContext).createInitializationOptions())
@@ -98,7 +100,20 @@ object VoiceChat {
         v.signals.forEach { s -> runCatching { handle(s.from, gson.fromJson(s.data, Sig::class.java)) } }
     }
 
-    private fun send(to: String, s: Sig) { val id = partyId ?: return; scope.launch { Party.signal(id, to, gson.toJson(s)) } }
+    /** Sends one signal, retrying a few times if the server is busy (429) or unreachable. */
+    private fun send(to: String, s: Sig) {
+        val id = partyId ?: return
+        scope.launch {
+            repeat(4) { n -> if (Party.signal(id, to, gson.toJson(s))) return@launch; kotlinx.coroutines.delay(1_000L shl n) }
+        }
+    }
+    /** Candidates collected for ~400 ms, then sent as one message per person. */
+    private val outgoing = ConcurrentHashMap<String, MutableList<Cand>>()
+    private fun queueIce(to: String, c: Cand) {
+        val first = outgoing[to] == null
+        outgoing.getOrPut(to) { java.util.Collections.synchronizedList(mutableListOf()) }.add(c)
+        if (first) scope.launch { kotlinx.coroutines.delay(400); outgoing.remove(to)?.let { send(to, Sig("ices", ices = it.toList())) } }
+    }
 
     private fun connection(code: String): PeerConnection? = peers[code] ?: run {
         val f = factory ?: return null
@@ -107,7 +122,7 @@ object VoiceChat {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }
         val pc = f.createPeerConnection(cfg, object : PeerConnection.Observer {
-            override fun onIceCandidate(c: IceCandidate) = send(code, Sig("ice", mid = c.sdpMid, idx = c.sdpMLineIndex, cand = c.sdp))
+            override fun onIceCandidate(c: IceCandidate) = queueIce(code, Cand(c.sdpMid, c.sdpMLineIndex, c.sdp))
             override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) {}
             override fun onIceConnectionReceivingChange(b: Boolean) {}
@@ -139,8 +154,8 @@ object VoiceChat {
                 }, SessionDescription(SessionDescription.Type.OFFER, s.sdp))
             }
             "answer" -> peers[from]?.setRemoteDescription(sdp { drain(from) }, SessionDescription(SessionDescription.Type.ANSWER, s.sdp))
-            "ice" -> {
-                val c = IceCandidate(s.mid, s.idx, s.cand)
+            "ices" -> s.ices.orEmpty().forEach { x ->
+                val c = IceCandidate(x.mid, x.idx, x.cand)
                 val pc = peers[from]
                 if (pc?.remoteDescription != null) pc.addIceCandidate(c) else pending.getOrPut(from) { mutableListOf() }.add(c)
             }
