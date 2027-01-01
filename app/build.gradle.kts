@@ -19,8 +19,8 @@ android {
         applicationId = localProps.getProperty("odyssey.appId") ?: error("Set odyssey.appId in local.properties")
         minSdk = 23
         targetSdk = 36
-        versionCode = 443
-        versionName = "2.24.3"
+        versionCode = 444
+        versionName = "2.24.4"
         // Phones and TVs are ARM; leaving out the x86 copies of WebRTC keeps the download small.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // When odyssey.gatewayBase is set, the app talks to the gateway and skips

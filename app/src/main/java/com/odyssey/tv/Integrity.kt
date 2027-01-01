@@ -20,16 +20,23 @@ internal object Integrity {
         certs.orEmpty().any { sig -> MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } == RELEASE_CERT }
     }.getOrDefault(false)
 
-    /** Best-effort synchronous POST of a crash trace, run on the dying thread (a few seconds max). */
+    /** Best-effort POST of a crash trace. Runs on its own thread (the crash is usually on the
+     *  main thread, where Android forbids network), and the caller waits up to a few seconds. */
     fun postCrash(root: String, deviceKey: String, text: String) {
         if (root.isBlank()) return
-        val c = URL(root + "social/crash").openConnection() as HttpURLConnection
-        c.requestMethod = "POST"; c.connectTimeout = 3000; c.readTimeout = 3000; c.doOutput = true
-        c.setRequestProperty("Content-Type", "application/json")
-        c.setRequestProperty("X-Device-Key", deviceKey)
-        val body = org.json.JSONObject().put("text", text).toString().toByteArray()
-        c.outputStream.use { it.write(body) }
-        c.inputStream.use { it.read() }
-        c.disconnect()
+        val worker = Thread {
+            runCatching {
+                val c = URL(root + "social/crash").openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.connectTimeout = 3000; c.readTimeout = 3000; c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json")
+                c.setRequestProperty("X-Device-Key", deviceKey)
+                val body = org.json.JSONObject().put("text", text).toString().toByteArray()
+                c.outputStream.use { it.write(body) }
+                c.responseCode
+                c.disconnect()
+            }
+        }
+        worker.start()
+        worker.join(4000)
     }
 }
