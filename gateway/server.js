@@ -108,10 +108,15 @@ function registerDevice(reason) {
 }
 
 // A content response whose account block is non-200 means our device was dropped.
+let lastBumpFix = 0;
 function deviceDropped(text) {
   try {
     const a = JSON.parse(text)?.response?.account;
-    return !!(a && a.status != null && Number(a.status) !== 200);
+    if (a && a.status != null && Number(a.status) !== 200) return true;
+    // Bumped by a "watch here" on another device: Nova still says Welcome (200) but
+    // switches VOD off and sends empty lists. Claim the slot back, at most once a minute.
+    if (a && Number(a.vod_status) === 0 && Date.now() - lastBumpFix > 60_000) { lastBumpFix = Date.now(); return true; }
+    return false;
   } catch (_) { return false; }
 }
 
