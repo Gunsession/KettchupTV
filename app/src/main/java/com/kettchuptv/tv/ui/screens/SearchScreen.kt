@@ -1,5 +1,7 @@
 package com.kettchuptv.tv.ui.screens
 
+import androidx.compose.ui.focus.focusRequester
+
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -108,6 +110,11 @@ fun SearchScreen(repo: Repository, onNavigate: (String) -> Unit) {
 
 @Composable
 private fun SearchField(value: String, onChange: (String) -> Unit, onDone: () -> Unit, modifier: Modifier) {
+    // Opening Search puts the cursor in the box with the keyboard up: type straight away.
+    val focusMe = remember { androidx.compose.ui.focus.FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val phone = LocalCompact.current
+    LaunchedEffect(Unit) { if (phone) { kotlinx.coroutines.delay(150); runCatching { focusMe.requestFocus(); keyboard?.show() } } }
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier.height(56.dp)
@@ -125,7 +132,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, onDone: () ->
             keyboardActions = KeyboardActions(onSearch = { onDone() }),
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = K.Text),
             cursorBrush = SolidColor(K.Accent),
-            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            modifier = Modifier.fillMaxWidth().focusRequester(focusMe).onFocusChanged { focused = it.isFocused },
         )
     }
 }
