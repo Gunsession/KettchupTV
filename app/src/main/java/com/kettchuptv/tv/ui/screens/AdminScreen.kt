@@ -192,7 +192,6 @@ private fun ApprovedCard(
             } else {
                 Action("Rename", onClick = onEdit)
                 if (!isSelf) Action(if (d.admin) "Remove admin" else "Make admin", onClick = onAdmin)
-                Action(if (d.kids) "Turn off kids mode" else "Kids mode", onClick = onKids)
             }
             if (!isSelf && !confirmingAdmin) {
                 if (confirming) {
