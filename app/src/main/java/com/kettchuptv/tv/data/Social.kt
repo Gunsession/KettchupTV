@@ -33,6 +33,21 @@ object Social {
 
     fun init(h: Map<String, String>) { headers = h }
 
+    /** online: others see what you watch and can join. private: listed, nothing shown, no joining. offline: hidden, no invites. */
+    private lateinit var prefs: android.content.SharedPreferences
+    private val _status = MutableStateFlow("online")
+    val status: StateFlow<String> = _status
+    fun initStatus(context: android.content.Context) {
+        prefs = context.getSharedPreferences("odyssey_social", android.content.Context.MODE_PRIVATE)
+        _status.value = prefs.getString("status", "online") ?: "online"
+    }
+    /** Saves [s] here and tells the gateway; also called at start so the gateway always matches. */
+    suspend fun setStatus(s: String = _status.value): Boolean = withContext(Dispatchers.IO) {
+        _status.value = s
+        if (::prefs.isInitialized) prefs.edit().putString("status", s).apply()
+        runCatching { call("presence", mapOf("status" to s)) != null }.getOrDefault(false)
+    }
+
     private fun call(path: String, body: Any? = null): String? {
         val root = ServerConfig.root.ifEmpty { return null }
         val b = Request.Builder().url(root + "social/" + path)

@@ -48,6 +48,7 @@ if (!EMAIL || !PASSWORD || !API_TOKEN) {
 const devices = require('./devices');
 const stats = require('./stats');
 const social = require('./social');
+const presence = require('./presence');
 
 // Behind nginx the real client is in X-Forwarded-For.
 const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
@@ -174,12 +175,14 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith('/social/')) {
       const json = (status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
       if (path === '/social/people') return json(200, social.people(deviceKey));
-      if (path === '/social/invites') return json(200, social.mine(deviceKey));
+      if (path === '/social/invites') return json(200, presence.get(deviceKey) === 'offline' ? [] : social.mine(deviceKey));
+      if (path === '/social/presence' && req.method === 'GET') return json(200, { status: presence.get(deviceKey) });
       if (req.method !== 'POST') return json(405, { error: 'method' });
       let body = {};
       try { body = JSON.parse(await readBody(req) || '{}') || {}; } catch (_) {}
       try {
         if (path === '/social/invite') return json(200, { ok: true, sent: social.invite(deviceKey, body) });
+        if (path === '/social/presence') { presence.set(deviceKey, body.status); return json(200, { ok: true, status: body.status }); }
         if (path === '/social/dismiss') { social.dismiss(deviceKey, body.id); return json(200, { ok: true }); }
       } catch (e) { return json(400, { error: e.message }); }
       return json(404, { error: 'not_found' });

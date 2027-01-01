@@ -86,6 +86,26 @@ fun SettingsScreen(repo: Repository, onAdmin: () -> Unit) {
         }
 
         item {
+            Section("Watch together") {
+                val st by com.kettchuptv.tv.data.Social.status.collectAsState()
+                var saved by remember { mutableStateOf<String?>(null) }
+                Text(when (st) {
+                    "private" -> "Private: others see you're on Odyssey, but not what you're watching, and can't join you."
+                    "offline" -> "Offline: you're hidden from everyone and won't get invites."
+                    else -> "Online: others can see what you're watching, join you and invite you."
+                }, style = MaterialTheme.typography.bodyMedium, color = K.TextMuted)
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("online" to "Online", "private" to "Private", "offline" to "Offline").forEach { (v, label) ->
+                        com.kettchuptv.tv.ui.components.Chip(label, st == v) {
+                            scope.launch { saved = if (com.kettchuptv.tv.data.Social.setStatus(v)) null else "Saved here; the server will get it next time you're connected." }
+                        }
+                    }
+                }
+                saved?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = K.Mustard) }
+            }
+        }
+
+        item {
             Section("This device") {
                 Info("Device code", repo.session.deviceCode.chunked(3).joinToString(" "))
                 Info("Model", "${Build.MANUFACTURER} ${Build.MODEL}")

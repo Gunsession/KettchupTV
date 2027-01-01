@@ -64,6 +64,8 @@ function live(selfKey, codeOf) {
   const now = Date.now(); const out = [];
   for (const [t, m] of watching) for (const [k, v] of m) {
     if (now - v.ts > LIVE_MS) continue;
+    // Only people who are Online can be seen and joined (you always see yourself).
+    if (k !== selfKey && require('./presence').get(k) !== 'online') continue;
     out.push({ code: codeOf(k), self: k === selfKey, titleKey: t, title: v.title, key: v.key, url: v.url, image: v.image, sub: v.sub,
       who: v.who, pos: v.pos, dur: v.dur, ageSec: Math.round((now - v.ts) / 1000) });
   }

@@ -85,6 +85,8 @@ class KettchupApp : Application() {
         AdminApi.init(headers)
         com.kettchuptv.tv.data.Stats.init(headers)
         com.kettchuptv.tv.data.Social.init(headers)
+        com.kettchuptv.tv.data.Social.initStatus(this)
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { kotlinx.coroutines.delay(3_000); com.kettchuptv.tv.data.Social.setStatus() }
         if (BuildConfig.NO_LOGIN) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             while (true) { com.kettchuptv.tv.data.Stats.refresh(); kotlinx.coroutines.delay(60_000) }
         }

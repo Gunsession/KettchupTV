@@ -2,6 +2,7 @@
 // useful for the next half hour, so a restart losing them is fine.
 const devices = require('./devices');
 const stats = require('./stats');
+const presence = require('./presence');
 
 const TTL_MS = 30 * 60_000;
 const invites = new Map(); // toKey -> [invite]
@@ -23,8 +24,8 @@ function sweep() {
 /** Approved devices other than [selfKey], by name. */
 function people(selfKey) {
   const all = devices.read(devices.DEVICES);
-  return Object.entries(all).filter(([k]) => k !== selfKey)
-    .map(([k, d]) => ({ code: devices.codeOf(k), name: nameOf(d), watching: stats.nowWatching(k) }))
+  return Object.entries(all).filter(([k]) => k !== selfKey && presence.get(k) !== 'offline')
+    .map(([k, d]) => ({ code: devices.codeOf(k), name: nameOf(d), status: presence.get(k), watching: presence.get(k) === 'online' ? stats.nowWatching(k) : '' }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -34,7 +35,8 @@ function invite(fromKey, body) {
   if (!url) throw new Error('no_stream');
   const targets = body.to === 'all' ? Object.keys(all).filter((k) => k !== fromKey)
     : Object.keys(all).filter((k) => k !== fromKey && (body.to || []).includes(devices.codeOf(k)));
-  if (!targets.length) throw new Error('no_one');
+  const reachable = targets.filter((k) => presence.get(k) !== 'offline');
+  if (!reachable.length) throw new Error('no_one');
   const base = {
     from: nameOf(all[fromKey]), fromCode: devices.codeOf(fromKey), ts: Date.now(),
     titleKey: /^(movie|series):[A-Za-z0-9_-]{1,40}$/.test(body.titleKey || '') ? body.titleKey : '',
@@ -42,12 +44,12 @@ function invite(fromKey, body) {
     title: str(body.title, 120), sub: str(body.sub, 120), image: http(body.image), url, pos: num(body.pos), dur: num(body.dur),
   };
   sweep();
-  for (const k of targets) {
+  for (const k of reachable) {
     const l = (invites.get(k) || []).filter((i) => !(i.fromCode === base.fromCode && i.key === base.key));
     l.push({ id: String(++seq), ...base });
     invites.set(k, l.slice(-10));
   }
-  return targets.length;
+  return reachable.length;
 }
 
 /** Invites for [key], newest first; pos follows the sender if they're still watching it. */
