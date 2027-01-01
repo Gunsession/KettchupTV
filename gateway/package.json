@@ -1,0 +1,14 @@
+{
+  "name": "odyssey-gateway",
+  "version": "1.0.0",
+  "description": "Credential-injecting reverse proxy so one Odyssey account serves many app users without hitting the device cap.",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "private": true
+}

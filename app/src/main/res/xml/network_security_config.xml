@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test only: allow plain HTTP to the gateway running on the dev PC.
+     Production uses an https gateway URL and this exception is unnecessary. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.25.38</domain>
+        <domain includeSubdomains="false">100.85.244.17</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

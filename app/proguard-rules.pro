@@ -1,0 +1,2 @@
+-keep class com.odyssey.tv.data.model.** { *; }
+-keepattributes Signature, *Annotation*

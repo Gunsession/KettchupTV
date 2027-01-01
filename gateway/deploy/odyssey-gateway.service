@@ -1,0 +1,37 @@
+# /etc/systemd/system/odyssey-gateway.service
+# Assumes the gateway folder is at /opt/odyssey-gateway, secrets in
+# /etc/odyssey-gateway.env, and device data in /var/lib/odyssey-gateway.
+[Unit]
+Description=Odyssey gateway (shared-account proxy for the Odyssey app)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=odyssey
+Group=odyssey
+WorkingDirectory=/opt/odyssey-gateway
+EnvironmentFile=/etc/odyssey-gateway.env
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=DATA_DIR=/var/lib/odyssey-gateway
+ExecStart=/usr/bin/node /opt/odyssey-gateway/server.js
+Restart=always
+RestartSec=3
+
+# Hardening: the service only needs to read its code and write its data dir.
+StateDirectory=odyssey-gateway
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+LockPersonality=true
+MemoryDenyWriteExecute=false
+
+[Install]
+WantedBy=multi-user.target

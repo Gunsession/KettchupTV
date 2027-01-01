@@ -1,0 +1,15 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.jks
+
+# gateway secrets & deps
+gateway/.env
+gateway/node_modules/
+node_modules/
+signing/keystore-info.txt
+
+# gateway device registry (local runs)
+gateway/data/
+gateway/*.log
