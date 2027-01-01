@@ -51,8 +51,14 @@ object Updater {
         }
     }
 
-    /** Downloads into the app's private cache, reporting 0..1 progress. */
-    suspend fun download(context: Context, r: Release, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
+    /** How far a download has got. [bytesPerSec] is averaged over the last couple of seconds. */
+    data class Progress(val done: Long, val total: Long?, val bytesPerSec: Double) {
+        val fraction: Float? get() = total?.let { done.toFloat() / it }
+        val secondsLeft: Long? get() = total?.takeIf { bytesPerSec > 0 }?.let { ((it - done) / bytesPerSec).toLong() }
+    }
+
+    /** Downloads into the app's private cache, reporting progress, speed and time left. */
+    suspend fun download(context: Context, r: Release, onProgress: (Progress) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val out = File(dir, "kettchup-${r.version}.apk")
         http.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { res ->
@@ -63,13 +69,21 @@ object Updater {
                 out.outputStream().use { output ->
                     val buf = ByteArray(64 * 1024)
                     var done = 0L
+                    var markAt = System.nanoTime(); var markBytes = 0L; var speed = 0.0; var lastReport = 0L
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0) break
                         output.write(buf, 0, n)
                         done += n
                         // Fraction of bytes received; the 1.x app had this maths wrong.
-                        total?.let { onProgress(done.toFloat() / it) }
+                        val now = System.nanoTime()
+                        val dt = (now - markAt) / 1e9
+                        if (dt >= 1.0) {
+                            val inst = (done - markBytes) / dt
+                            speed = if (speed == 0.0) inst else speed * .6 + inst * .4
+                            markAt = now; markBytes = done
+                        }
+                        if (now - lastReport > 200_000_000L || done == total) { lastReport = now; onProgress(Progress(done, total, speed)) }
                     }
                 }
             }

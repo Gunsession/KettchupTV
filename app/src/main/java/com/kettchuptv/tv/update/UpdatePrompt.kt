@@ -44,6 +44,7 @@ fun UpdatePrompt() {
     val scope = rememberCoroutineScope()
     var release by remember { mutableStateOf<Updater.Release?>(null) }
     var progress by remember { mutableStateOf<Float?>(null) }
+    var dl by remember { mutableStateOf<Updater.Progress?>(null) }
     var file by remember { mutableStateOf<File?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -79,6 +80,13 @@ fun UpdatePrompt() {
             if (r.notes.isNotBlank()) Text(r.notes, style = MaterialTheme.typography.bodyMedium, color = K.TextMuted, maxLines = 6, overflow = TextOverflow.Ellipsis)
             message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = K.Mustard) }
             progress?.let { ProgressBar(it, Modifier.fillMaxWidth().height(6.dp)) }
+            dl?.takeIf { progress != null }?.let { d ->
+                fun mb(b: Long) = String.format(java.util.Locale.US, "%.1f MB", b / 1_048_576.0)
+                val speed = if (d.bytesPerSec > 0) String.format(java.util.Locale.US, "%.1f MB/s", d.bytesPerSec / 1_048_576.0) else "measuring speed\u2026"
+                val left = d.secondsLeft?.let { s -> if (s >= 60) "${s / 60} min ${s % 60} s left" else "$s s left" }
+                Text(listOfNotNull(mb(d.done) + (d.total?.let { " of " + mb(it) } ?: ""), speed, left).joinToString(" \u00b7 "),
+                    style = MaterialTheme.typography.bodyMedium, color = K.TextSoft)
+            }
             val focus = remember { FocusRequester() }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val ready = file
@@ -88,7 +96,7 @@ fun UpdatePrompt() {
                     else -> PrimaryButton("Update now", {
                         progress = 0f; message = null
                         scope.launch {
-                            runCatching { Updater.download(context, r) { p -> progress = p } }
+                            runCatching { Updater.download(context, r) { p -> dl = p; progress = p.fraction ?: 0f } }
                                 .onSuccess { file = it; installNow(it) }
                                 .onFailure { progress = null; message = "Download failed. Check your connection and try again." }
                         }

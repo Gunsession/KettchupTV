@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -70,6 +68,11 @@ import com.kettchuptv.tv.data.Stats
 import com.kettchuptv.tv.ui.Pip
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Close
@@ -107,6 +110,8 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
             // Pick up where this title was left.
             // Or where someone else is (joining them), or the very start.
             if (startMs >= 0) seekTo(startMs) else Library.resumeAt(key).takeIf { it > 0 }?.let { seekTo(it) }
+            // Best available by default: the top stream the device can play, not adaptive guessing.
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setForceHighestSupportedBitrate(true).build()
             playWhenReady = true
             prepare()
         }
@@ -155,6 +160,55 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
         com.kettchuptv.tv.data.LiveViewer(titleKey = titleKey, title = statTitle, key = key, url = url, image = entry?.image.orEmpty(),
             sub = entry?.subtitle.orEmpty(), pos = player.currentPosition / 1000, dur = player.duration.coerceAtLeast(0) / 1000)
     }, onDismiss = { inviting = false })
+    // Quality: "best" (default), "auto" (adapts to the connection) or a height like 720.
+    var quality by remember { mutableStateOf("best") }
+    var heights by remember { mutableStateOf(listOf<Int>()) }
+    var playingHeight by remember { mutableStateOf(0) }
+    var picking by remember { mutableStateOf(false) }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                heights = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+                    .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g.getTrackFormat(it).height } }
+                    .filter { it > 0 }.distinct().sortedDescending()
+            }
+            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { playingHeight = v.height }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+    fun applyQuality(q: String) {
+        quality = q
+        val b = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+        when (q) {
+            "best" -> b.setForceHighestSupportedBitrate(true)
+            "auto" -> b.setForceHighestSupportedBitrate(false)
+            else -> {
+                b.setForceHighestSupportedBitrate(false)
+                val h = q.toInt()
+                player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.let { g ->
+                    val idx = (0 until g.length).filter { g.getTrackFormat(it).height == h }
+                    if (idx.isNotEmpty()) b.setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, idx))
+                }
+            }
+        }
+        player.trackSelectionParameters = b.build()
+    }
+    fun label(h: Int) = if (h >= 2160) "4K" else "${h}p"
+    if (picking) androidx.compose.ui.window.Dialog(onDismissRequest = { picking = false }) {
+        Column(Modifier.widthIn(max = 360.dp).background(K.Surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Quality", style = MaterialTheme.typography.headlineSmall, color = K.Text)
+            val opts = listOf("best" to "Best available", "auto" to "Auto (adjusts to your connection)") + heights.map { it.toString() to label(it) }
+            opts.forEach { (v, name) ->
+                Pressable({ applyQuality(v); picking = false }, Modifier.fillMaxWidth(), color = if (quality == v) K.Accent.copy(alpha = .25f) else K.SurfaceHi, focusScale = 1.02f) {
+                    Text((if (quality == v) "\u2713  " else "") + name, style = MaterialTheme.typography.titleMedium, color = K.Text,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp))
+                }
+            }
+            if (heights.isEmpty()) Text("This title has one quality only.", style = MaterialTheme.typography.bodySmall, color = K.TextMuted)
+        }
+    }
     val sleepSteps = listOf(0, 15, 30, 45, 60, 90)
     var sleepStep by remember { mutableStateOf(0) }
     val activity = context as? Activity
@@ -291,6 +345,12 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 }
                 if (key.isNotBlank()) Pressable({ inviting = true }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.Filled.GroupAdd, contentDescription = "Watch together", tint = Color.White)
+                }
+                Pressable({ picking = true }, shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.HighQuality, contentDescription = "Quality", tint = Color.White, modifier = Modifier.size(20.dp))
+                        if (playingHeight > 0) { Spacer(Modifier.width(6.dp)); Text(label(playingHeight), style = MaterialTheme.typography.labelLarge, color = Color.White) }
+                    }
                 }
                 Pressable({
                     sleepStep = (sleepStep + 1) % sleepSteps.size
