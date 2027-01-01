@@ -188,7 +188,7 @@ const server = http.createServer(async (req, res) => {
       return json(404, { error: 'not_found' });
     }
     if (path === '/stats/titles') return send(res, 200, 'application/json', JSON.stringify(stats.titles()));
-    if (path === '/stats/live') return send(res, 200, 'application/json', JSON.stringify(stats.live(deviceKey, devices.codeOf)));
+    if (path === '/stats/live') return send(res, 200, 'application/json', JSON.stringify(stats.live(deviceKey, devices.codeOf, { admin: !!devices.read(devices.DEVICES)[deviceKey]?.admin })));
 
     // --- stb (content) endpoints: GET with creds in the query string ---------
     if (path.startsWith('/stb/')) {

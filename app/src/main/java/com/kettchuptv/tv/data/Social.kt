@@ -20,7 +20,7 @@ data class Invite(
     val pos: Long = 0, val dur: Long = 0, val ageSec: Long = 0, val live: Boolean = false,
 ) {
     /** As a viewer to join: follows the sender's position while they're still watching. */
-    fun asViewer() = LiveViewer(fromCode, false, titleKey, title, key, url, image, sub, from, pos, dur, if (live) ageSec else 0)
+    fun asViewer() = LiveViewer(fromCode, false, titleKey, title, key, url, image, sub, from, "online", pos, dur, if (live) ageSec else 0)
 }
 
 /** Watch-together invites between Odyssey devices, through the gateway. */

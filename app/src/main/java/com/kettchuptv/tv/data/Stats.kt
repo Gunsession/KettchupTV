@@ -16,7 +16,7 @@ data class TitleStats(val views: Int = 0, val watching: Int = 0)
 /** Someone watching right now. [pos] is seconds, [ageSec] how long ago they reported it. */
 data class LiveViewer(
     val code: String = "", val self: Boolean = false, val titleKey: String = "", val title: String = "", val key: String = "",
-    val url: String = "", val image: String = "", val sub: String = "", val who: String = "", val pos: Long = 0, val dur: Long = 0, val ageSec: Long = 0,
+    val url: String = "", val image: String = "", val sub: String = "", val who: String = "", val status: String = "online", val pos: Long = 0, val dur: Long = 0, val ageSec: Long = 0,
 ) {
     /** Where they are now, assuming they kept playing. */
     val nowMs: Long get() = ((pos + ageSec) * 1000).let { if (dur > 0) it.coerceAtMost(dur * 1000) else it }

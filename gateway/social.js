@@ -24,13 +24,17 @@ function sweep() {
 /** Approved devices other than [selfKey], by name. */
 function people(selfKey) {
   const all = devices.read(devices.DEVICES);
-  return Object.entries(all).filter(([k]) => k !== selfKey && presence.get(k) !== 'offline')
-    .map(([k, d]) => ({ code: devices.codeOf(k), name: nameOf(d), status: presence.get(k), watching: presence.get(k) === 'online' ? stats.nowWatching(k) : '' }))
+  const admin = !!all[selfKey]?.admin;
+  const iAmOnline = presence.get(selfKey) === 'online';
+  return Object.entries(all).filter(([k]) => k !== selfKey && (admin || presence.get(k) !== 'offline'))
+    .map(([k, d]) => ({ code: devices.codeOf(k), name: nameOf(d), status: presence.get(k), watching: admin || (iAmOnline && presence.get(k) === 'online') ? stats.nowWatching(k) : '' }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function invite(fromKey, body) {
   const all = devices.read(devices.DEVICES);
+  // Inviting shows where you are, so only Online people can send invites.
+  if (presence.get(fromKey) !== 'online') throw new Error('not_online');
   const url = http(body.url);
   if (!url) throw new Error('no_stream');
   const targets = body.to === 'all' ? Object.keys(all).filter((k) => k !== fromKey)

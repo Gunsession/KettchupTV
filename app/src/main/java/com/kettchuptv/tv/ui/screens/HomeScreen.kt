@@ -266,7 +266,7 @@ private fun LiveRow(viewers: List<com.kettchuptv.tv.data.LiveViewer>, onPick: (c
                     Column {
                         Box(Modifier.fillMaxWidth().height(w * 0.56f)) {
                             Artwork(v.image.ifBlank { null }, v.title, Modifier.fillMaxSize())
-                            ViewBadge(v.who, live = true, Modifier.align(Alignment.TopStart).padding(6.dp))
+                            ViewBadge(if (v.status == "online") v.who else "${v.who} · ${v.status.replaceFirstChar { it.uppercase() }}", live = true, Modifier.align(Alignment.TopStart).padding(6.dp))
                             if (v.dur > 0) ProgressBar(v.nowMs / (v.dur * 1000f), Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp))
                         }
                         Column(Modifier.padding(12.dp)) {

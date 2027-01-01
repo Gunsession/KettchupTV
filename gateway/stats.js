@@ -60,14 +60,18 @@ function clean(e) {
 }
 
 /** Everyone watching right now, newest first. pos is seconds at ts. */
-function live(selfKey, codeOf) {
+// Two-way: only Online people see and are seen. Admins see everyone (with their status).
+function live(selfKey, codeOf, opts = {}) {
+  const presence = require('./presence');
+  const seeAll = !!opts.admin;
+  if (!seeAll && selfKey && presence.get(selfKey) !== 'online') opts.onlySelf = true;
   const now = Date.now(); const out = [];
   for (const [t, m] of watching) for (const [k, v] of m) {
     if (now - v.ts > LIVE_MS) continue;
     // Only people who are Online can be seen and joined (you always see yourself).
-    if (k !== selfKey && require('./presence').get(k) !== 'online') continue;
+    if (k !== selfKey && (opts.onlySelf || (!seeAll && presence.get(k) !== 'online'))) continue;
     out.push({ code: codeOf(k), self: k === selfKey, titleKey: t, title: v.title, key: v.key, url: v.url, image: v.image, sub: v.sub,
-      who: v.who, pos: v.pos, dur: v.dur, ageSec: Math.round((now - v.ts) / 1000) });
+      who: v.who, status: presence.get(k), pos: v.pos, dur: v.dur, ageSec: Math.round((now - v.ts) / 1000) });
   }
   return out.sort((a, b) => a.ageSec - b.ageSec);
 }

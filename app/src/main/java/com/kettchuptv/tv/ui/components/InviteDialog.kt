@@ -38,8 +38,10 @@ fun InviteDialog(what: () -> LiveViewer, onDismiss: () -> Unit) {
         ) {
             Text("Watch together", style = MaterialTheme.typography.headlineSmall, color = K.Text)
             Text("They'll get an invite to join you where you are.", style = MaterialTheme.typography.bodyMedium, color = K.TextSoft)
+            val myStatus by Social.status.collectAsState()
             val l = people
             when {
+                myStatus != "online" -> Text("You're ${myStatus.replaceFirstChar { it.uppercase() }}. Switch to Online in Settings → Watch together to invite people.", color = K.Mustard)
                 l == null -> Text("Loading\u2026", color = K.TextMuted)
                 l.isEmpty() -> Text("No one else uses Odyssey yet.", color = K.TextMuted)
                 else -> LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -59,7 +61,7 @@ fun InviteDialog(what: () -> LiveViewer, onDismiss: () -> Unit) {
                 }
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = K.Mustard) }
-            if (!l.isNullOrEmpty()) {
+            if (!l.isNullOrEmpty() && myStatus == "online") {
                 PrimaryButton(if (picked.isEmpty()) "Pick someone" else "Send invite (${picked.size})", { send(picked.toList()) },
                     Modifier.fillMaxWidth(), enabled = picked.isNotEmpty())
                 SecondaryButton("Invite everyone", { send(null) }, Modifier.fillMaxWidth())
