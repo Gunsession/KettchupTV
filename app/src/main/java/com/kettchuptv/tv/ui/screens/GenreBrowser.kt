@@ -52,6 +52,7 @@ fun GenreBrowser(repo: Repository, series: Boolean, onNavigate: (String) -> Unit
     var attempt by remember { mutableStateOf(0) }
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableStateOf(Sort.Newest) }
+    var collection by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(attempt) {
         error = false
@@ -74,9 +75,14 @@ fun GenreBrowser(repo: Repository, series: Boolean, onNavigate: (String) -> Unit
         tagged.flatMap { it.second }.groupingBy { it }.eachCount().filterValues { it >= 5 }
             .entries.sortedByDescending { it.value }.map { it.key }
     }
+    // Collections: the catalogue's own groupings (Nova categories), biggest first.
+    val collections = remember(list) {
+        list.mapNotNull { it.category?.trim()?.takeIf(String::isNotBlank) }.groupingBy { it }.eachCount()
+            .filterValues { it >= 5 }.entries.sortedByDescending { it.value }.map { it.key }
+    }
     val stats by com.kettchuptv.tv.data.Stats.titles.collectAsState()
-    val shown = remember(tagged, genre, sort, if (sort == Sort.Popular) stats else null) {
-        val f = if (genre == null) tagged.map { it.first } else tagged.filter { genre in it.second }.map { it.first }
+    val shown = remember(tagged, genre, collection, sort, if (sort == Sort.Popular) stats else null) {
+        val f = tagged.filter { (genre == null || genre in it.second) && (collection == null || it.first.category?.trim() == collection) }.map { it.first }
         when (sort) {
             Sort.Newest -> f.sortedWith(compareByDescending<Movie> { it.year?.take(4)?.toIntOrNull() ?: 0 }.thenBy { it.title.lowercase() })
             Sort.Popular -> f.sortedWith(compareByDescending<Movie> { stats[(if (series) "series:" else "movie:") + it.id]?.views ?: 0 }.thenByDescending { it.year?.take(4)?.toIntOrNull() ?: 0 })
@@ -88,7 +94,7 @@ fun GenreBrowser(repo: Repository, series: Boolean, onNavigate: (String) -> Unit
     val compact = LocalCompact.current
     val w = if (compact) 150.dp else 200.dp
     val grid = rememberLazyGridState()
-    LaunchedEffect(genre, sort) { grid.scrollToItem(0) }
+    LaunchedEffect(genre, collection, sort) { grid.scrollToItem(0) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(w),
         state = grid,
@@ -112,7 +118,11 @@ fun GenreBrowser(repo: Repository, series: Boolean, onNavigate: (String) -> Unit
                     item { Chip("All", genre == null) { genre = null } }
                     items(genres) { name -> Chip(name, genre == name) { genre = if (genre == name) null else name } }
                 }
-                Text("${shown.size} ${if (genre == null) "" else "$genre "}${title.lowercase()}",
+                if (collections.size > 1) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { Chip("All collections", collection == null) { collection = null } }
+                    items(collections) { name -> Chip(name, collection == name) { collection = if (collection == name) null else name } }
+                }
+                Text("${shown.size} ${if (genre == null) "" else "$genre "}${title.lowercase()}${collection?.let { " in $it" } ?: ""}",
                     style = MaterialTheme.typography.bodyMedium, color = K.TextMuted)
             }
         }

@@ -70,6 +70,15 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
     var error by remember { mutableStateOf<String?>(null) }
 
     var attempt by remember { mutableStateOf(0) }
+    // Whole catalogue (cached on the device) for Trending and Because you watched.
+    var catalog by remember { mutableStateOf<List<com.kettchuptv.tv.data.model.Movie>>(emptyList()) }
+    LaunchedEffect(Unit) { runCatching { repo.catalog.all() }.onSuccess { catalog = it } }
+    val statsAll by com.kettchuptv.tv.data.Stats.titles.collectAsState()
+    val trending = remember(catalog, statsAll) {
+        catalog.distinctBy { it.id }.map { it to (statsAll[(if (com.kettchuptv.tv.data.Catalog.isSeries(it)) "series:" else "movie:") + it.id]?.views ?: 0) }
+            .filter { it.second > 0 }.sortedByDescending { it.second }.take(20).map { it.first }
+    }
+    val because = remember(catalog, watching) { becauseYouWatched(catalog, watching) }
     val live by com.kettchuptv.tv.data.Stats.live.collectAsState()
     val others = live.filter { !it.self }
     var joining by remember { mutableStateOf<com.kettchuptv.tv.data.LiveViewer?>(null) }
@@ -117,6 +126,8 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
             }
             if (others.isNotEmpty()) item { LiveRow(others) { joining = it } }
             if (watching.isNotEmpty()) item { ContinueWatchingRow(watching, onNavigate) }
+            if (trending.isNotEmpty()) item { TitleRow("Trending at Odyssey", trending, onNavigate) }
+            because?.let { (name, list) -> item { TitleRow("Because you watched $name", list, onNavigate) } }
             if (saved.isNotEmpty()) item { MyListRow(saved, onNavigate) }
             if (d.channels.isEmpty() && d.rows.isEmpty()) item { CenterMessage("Nothing in your packages yet.") }
             if (d.channels.isNotEmpty()) item {
@@ -300,4 +311,27 @@ private fun JoinDialog(v: com.kettchuptv.tv.data.LiveViewer, intro: String? = nu
             SecondaryButton(if (intro != null) "Not now" else "Cancel", onDismiss, Modifier.fillMaxWidth())
         }
     }
+}
+
+@Composable
+private fun TitleRow(heading: String, movies: List<com.kettchuptv.tv.data.model.Movie>, onNavigate: (String) -> Unit) {
+    val g = gutter
+    Column(Modifier.padding(start = g)) {
+        SectionTitle(heading)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = g)) {
+            items(movies, key = { it.id }) { m -> MovieCard(m) { onNavigate(titleRoute(m)) } }
+        }
+    }
+}
+
+/** Titles sharing the most genres with the last thing watched here, best matches first. */
+private fun becauseYouWatched(all: List<com.kettchuptv.tv.data.model.Movie>, watching: List<WatchEntry>): Pair<String, List<com.kettchuptv.tv.data.model.Movie>>? {
+    val last = watching.firstOrNull() ?: return null
+    val seed = all.firstOrNull { it.id == last.titleId } ?: return null
+    val g = com.kettchuptv.tv.data.Catalog.genresOf(seed).toSet().ifEmpty { return null }
+    val seen = watching.map { it.titleId }.toSet()
+    val picks = all.asSequence().distinctBy { it.id }.filter { it.id !in seen && it.id != seed.id }
+        .map { it to com.kettchuptv.tv.data.Catalog.genresOf(it).count { x -> x in g } }
+        .filter { it.second > 0 }.sortedByDescending { it.second }.take(20).map { it.first }.toList()
+    return if (picks.size < 4) null else last.title to picks
 }
