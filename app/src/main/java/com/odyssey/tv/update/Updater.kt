@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit
 object Updater {
     const val REPO = "Gunsession/Odyssey"
     const val APK_NAME = "Odyssey.apk"
+    /** Where the app is hosted: staff install from here and updates come from here. */
+    const val HOSTED = "https://odyssey.novocommunications.net/app/"
 
     data class Release(val version: String, val apkUrl: String, val notes: String)
 
@@ -36,18 +38,32 @@ object Updater {
 
     /** Like [check], but a failure (no connection, GitHub down) comes back as a failure. */
     suspend fun checkNow(): Result<Release?> = withContext(Dispatchers.IO) {
-        runCatching {
-            val req = Request.Builder().url("https://api.github.com/repos/$REPO/releases/latest")
-                .header("Accept", "application/vnd.github+json").build()
-            http.newCall(req).execute().use { res ->
-                check(res.isSuccessful) { "HTTP ${res.code}" }
-                val o = JsonParser.parseString(res.body!!.string()).asJsonObject
-                val version = o.get("tag_name").asString.removePrefix("v")
-                if (!isNewer(version, BuildConfig.VERSION_NAME)) return@runCatching null
-                val asset = o.getAsJsonArray("assets").map { it.asJsonObject }
-                    .firstOrNull { it.get("name").asString.endsWith(".apk") } ?: return@runCatching null
-                Release(version, asset.get("browser_download_url").asString, o.get("body")?.takeIf { !it.isJsonNull }?.asString.orEmpty())
-            }
+        // Our own server first (latest.json next to Odyssey.apk); GitHub only as a fallback.
+        runCatching { checkHosted() }.recoverCatching { checkGitHub() }
+    }
+
+    private fun checkHosted(): Release? {
+        val req = Request.Builder().url(HOSTED + "latest.json").build()
+        http.newCall(req).execute().use { res ->
+            check(res.isSuccessful) { "HTTP ${res.code}" }
+            val o = JsonParser.parseString(res.body!!.string()).asJsonObject
+            val version = o.get("version").asString
+            if (!isNewer(version, BuildConfig.VERSION_NAME)) return null
+            return Release(version, o.get("url")?.asString ?: (HOSTED + APK_NAME), o.get("notes")?.asString.orEmpty())
+        }
+    }
+
+    private fun checkGitHub(): Release? {
+        val req = Request.Builder().url("https://api.github.com/repos/$REPO/releases/latest")
+            .header("Accept", "application/vnd.github+json").build()
+        http.newCall(req).execute().use { res ->
+            check(res.isSuccessful) { "HTTP ${res.code}" }
+            val o = JsonParser.parseString(res.body!!.string()).asJsonObject
+            val version = o.get("tag_name").asString.removePrefix("v")
+            if (!isNewer(version, BuildConfig.VERSION_NAME)) return null
+            val asset = o.getAsJsonArray("assets").map { it.asJsonObject }
+                .firstOrNull { it.get("name").asString.endsWith(".apk") } ?: return null
+            return Release(version, asset.get("browser_download_url").asString, o.get("body")?.takeIf { !it.isJsonNull }?.asString.orEmpty())
         }
     }
 

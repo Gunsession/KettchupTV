@@ -19,8 +19,8 @@ android {
         applicationId = localProps.getProperty("odyssey.appId") ?: error("Set odyssey.appId in local.properties")
         minSdk = 23
         targetSdk = 36
-        versionCode = 434
-        versionName = "2.23.4"
+        versionCode = 440
+        versionName = "2.24.0"
         // Phones and TVs are ARM; leaving out the x86 copies of WebRTC keeps the download small.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // When odyssey.gatewayBase is set, the app talks to the gateway and skips
@@ -60,8 +60,9 @@ android {
             buildConfigField("String", "DEMO_EMAIL", "\"\"")
             buildConfigField("String", "DEMO_PASSWORD", "\"\"")
             releaseKey?.let { signingConfig = it }
-            // R8 off for now: Gson models are parsed by reflection.
-            isMinifyEnabled = false
+            // Scramble and shrink the code so a decompiled copy is hard to read (rules in proguard-rules.pro).
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

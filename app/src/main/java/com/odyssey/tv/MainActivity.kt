@@ -72,6 +72,8 @@ class OdysseyApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Refuse to run if the app was changed and re-signed by someone else.
+        if (!Integrity.genuine(this)) { android.os.Process.killProcess(android.os.Process.myPid()); return }
         // Settings saved by older versions under their old file names: move them over once,
         // so the device key, My List and server choice survive the rename.
         runCatching {
