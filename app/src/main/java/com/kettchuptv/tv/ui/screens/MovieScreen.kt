@@ -127,6 +127,7 @@ fun MovieScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play) 
                             SecondaryButton(if (inList) "\u2713 In My List" else "+ My List", {
                                 Library.toggle(SavedTitle(m.id, m.title, image, isSeries = false))
                             })
+                            com.kettchuptv.tv.ui.components.DownloadButton({ com.kettchuptv.tv.offline.DownloadMeta(key, m.id, false, m.title, null, image) }, m.streamUrl, key)
                         }
                     }
                 }

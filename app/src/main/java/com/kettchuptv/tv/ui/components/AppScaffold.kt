@@ -1,5 +1,7 @@
 package com.kettchuptv.tv.ui.components
 
+import androidx.compose.material.icons.filled.Download
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +55,7 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Movies(Routes.MOVIES, "Movies", Icons.Filled.Movie),
     Series(Routes.SERIES_LIST, "Series", Icons.Filled.VideoLibrary),
     MyList(Routes.MY_LIST, "My List", Icons.Filled.BookmarkBorder),
+    Downloads(Routes.DOWNLOADS, "Downloads", Icons.Filled.Download),
     Settings(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 }
 

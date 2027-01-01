@@ -178,7 +178,11 @@ fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play)
                     }
                     itemsIndexed(episodes, key = { _, e -> e.id }) { i, e ->
                         val p = watching.firstOrNull { it.key == Library.episodeKey(e.id) }?.fraction ?: 0f
-                        EpisodeRow(i + 1, e, p, Modifier.padding(horizontal = g)) { playEpisode(e) }
+                        Row(Modifier.padding(horizontal = g), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            EpisodeRow(i + 1, e, p, Modifier.weight(1f)) { playEpisode(e) }
+                            val ek = Library.episodeKey(e.id)
+                            com.kettchuptv.tv.ui.components.DownloadIcon({ com.kettchuptv.tv.offline.DownloadMeta(ek, s.id, true, s.title, e.title, e.image ?: image) }, e.streamUrl, ek)
+                        }
                     }
                 }
             }

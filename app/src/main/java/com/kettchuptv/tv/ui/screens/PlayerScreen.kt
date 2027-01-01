@@ -98,14 +98,17 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
     val onBack = onMinimize
     if (url.isBlank()) { CenterMessage("No stream for this item."); return }
     val context = LocalContext.current
+    // A download plays from the device only, through its own read-only source.
+    val offline = remember(key) { key.isNotBlank() && com.kettchuptv.tv.offline.Downloads.playable(key) }
     val player = remember {
         ExoPlayer.Builder(context)
+            .apply { if (offline) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(com.kettchuptv.tv.offline.Downloads.sourceFactory())) }
             .setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, /* handleAudioFocus = */ true)
             .build().apply {
+            val meta = MediaMetadata.Builder().setTitle(title).build()
             setMediaItem(
-                MediaItem.Builder().setUri(url)
-                    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
-                    .build()
+                (if (offline) com.kettchuptv.tv.offline.Downloads.mediaItem(key)?.buildUpon()?.setMediaMetadata(meta)?.build() else null)
+                    ?: MediaItem.Builder().setUri(url).setMediaMetadata(meta).build()
             )
             // Pick up where this title was left.
             // Or where someone else is (joining them), or the very start.
@@ -212,6 +215,11 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
     val sleepSteps = listOf(0, 15, 30, 45, 60, 90)
     var sleepStep by remember { mutableStateOf(0) }
     val activity = context as? Activity
+    // Downloaded titles: no screenshots or screen recording.
+    DisposableEffect(offline) {
+        if (offline) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (offline) activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
     val inPip by Pip.active.collectAsState()
     // Android PiP only from full screen; the mini player stays inside the app.
     DisposableEffect(activity, mini) {

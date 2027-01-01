@@ -100,7 +100,10 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
     val d = data
     val g = gutter
     when {
-        error != null -> CenterMessage(error!!)
+        error != null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+            Text(error!!, style = MaterialTheme.typography.bodyLarge, color = K.TextSoft)
+            PrimaryButton("Watch your downloads", { onNavigate(Routes.DOWNLOADS) })
+        }
         d == null -> LoadingScreen()
         else -> LazyColumn(
             Modifier.fillMaxSize(),

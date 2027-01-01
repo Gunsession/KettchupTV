@@ -61,6 +61,7 @@ import com.kettchuptv.tv.ui.screens.SettingsScreen
 import com.kettchuptv.tv.data.AdminApi
 import com.kettchuptv.tv.ui.screens.SearchScreen
 import com.kettchuptv.tv.ui.screens.MyListScreen
+import com.kettchuptv.tv.ui.screens.DownloadsScreen
 import com.kettchuptv.tv.data.Library
 import com.kettchuptv.tv.ui.theme.KettchupTheme
 import kotlinx.coroutines.launch
@@ -86,6 +87,12 @@ class KettchupApp : Application() {
         com.kettchuptv.tv.data.Stats.init(headers)
         com.kettchuptv.tv.data.Social.init(headers)
         com.kettchuptv.tv.data.Social.initStatus(this)
+        com.kettchuptv.tv.offline.Downloads.init(this, headers)
+        // Offline downloads: drop expired ones and re-check this device now and every 6 hours.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            kotlinx.coroutines.delay(4_000)
+            while (true) { com.kettchuptv.tv.offline.Downloads.checkIn(this@KettchupApp); kotlinx.coroutines.delay(6 * 3_600_000L) }
+        }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { kotlinx.coroutines.delay(3_000); com.kettchuptv.tv.data.Social.setStatus() }
         if (BuildConfig.NO_LOGIN) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             while (true) { com.kettchuptv.tv.data.Stats.refresh(); kotlinx.coroutines.delay(60_000) }
@@ -109,6 +116,7 @@ object Routes {
     const val SERIES_LIST = "series"
     const val SEARCH = "search"
     const val MY_LIST = "mylist"
+    const val DOWNLOADS = "downloads"
     const val SERIES = "series/{id}"
     const val MOVIE = "movie/{id}"
     const val PLAYER = "player?url={url}&title={title}&key={key}&start={start}"
@@ -179,6 +187,7 @@ private fun AppNav(repo: Repository) {
         tab(Tab.Movies, nav, signOut) { GenreBrowser(repo, series = false, onNavigate = { nav.navigate(it) }) }
         tab(Tab.Series, nav, signOut) { GenreBrowser(repo, series = true, onNavigate = { nav.navigate(it) }) }
         tab(Tab.MyList, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }) }
+        tab(Tab.Downloads, nav, signOut) { DownloadsScreen(onNavigate = { nav.navigate(it) }) }
         tab(Tab.Settings, nav, signOut) { SettingsScreen(repo, onAdmin = { nav.navigate(Routes.ADMIN) }) }
         tab(Tab.Settings, nav, signOut, route = Routes.ADMIN) { AdminScreen(onBack = { nav.popBackStack() }) }
         // Live TV and Radio are off the tab bar: the shared account has no live package.
