@@ -72,13 +72,29 @@ object VoiceChat {
         })
         track = f.createAudioTrack("mic", source).apply { setEnabled(true) }
         partyId = id; _muted.value = false; _on.value = true
+        renewJob?.cancel(); renewJob = scope.launch { while (true) { kotlinx.coroutines.delay(50 * 60_000L); renew() } }
         return true
+    }
+
+    private var renewJob: kotlinx.coroutines.Job? = null
+    private fun config() = PeerConnection.RTCConfiguration(ice).apply {
+        iceTransportsType = PeerConnection.IceTransportsType.RELAY
+        sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+    }
+    /** Relay logins last an hour: fetch a fresh one every 50 minutes and reconnect through it
+     *  (the caller side restarts ICE; the other side just answers the new offer). */
+    private suspend fun renew() {
+        val id = partyId ?: return
+        val c = Party.turn(id) ?: return
+        ice = listOf(PeerConnection.IceServer.builder(c.urls).setUsername(c.username).setPassword(c.credential).createIceServer())
+        peers.forEach { (code, pc) -> pc.setConfiguration(config()); if (me < code) call(code, restart = true) }
     }
 
     fun setMuted(m: Boolean) { _muted.value = m; track?.setEnabled(!m) }
 
     fun stop() {
         val id = partyId
+        renewJob?.cancel(); renewJob = null
         peers.values.forEach { runCatching { it.close() } }
         peers.clear(); pending.clear()
         runCatching { track?.dispose() }; runCatching { source?.dispose() }
@@ -117,14 +133,14 @@ object VoiceChat {
 
     private fun connection(code: String): PeerConnection? = peers[code] ?: run {
         val f = factory ?: return null
-        val cfg = PeerConnection.RTCConfiguration(ice).apply {
-            iceTransportsType = PeerConnection.IceTransportsType.RELAY
-            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
-        }
+        val cfg = config()
         val pc = f.createPeerConnection(cfg, object : PeerConnection.Observer {
             override fun onIceCandidate(c: IceCandidate) = queueIce(code, Cand(c.sdpMid, c.sdpMLineIndex, c.sdp))
             override fun onSignalingChange(s: PeerConnection.SignalingState?) {}
-            override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) {}
+            // Lost the path (network change, expired relay login): the caller side reconnects.
+            override fun onIceConnectionChange(s: PeerConnection.IceConnectionState?) {
+                if (s == PeerConnection.IceConnectionState.FAILED && me < code) scope.launch { renew() }
+            }
             override fun onIceConnectionReceivingChange(b: Boolean) {}
             override fun onIceGatheringChange(s: PeerConnection.IceGatheringState?) {}
             override fun onIceCandidatesRemoved(c: Array<out IceCandidate>?) {}
@@ -139,9 +155,10 @@ object VoiceChat {
         pc
     }
 
-    private fun call(code: String) {
+    private fun call(code: String, restart: Boolean = false) {
         val pc = connection(code) ?: return
-        pc.createOffer(sdp { d -> pc.setLocalDescription(sdp {}, d); send(code, Sig("offer", sdp = d.description)) }, MediaConstraints())
+        val mc = MediaConstraints().apply { if (restart) mandatory += MediaConstraints.KeyValuePair("IceRestart", "true") }
+        pc.createOffer(sdp { d -> pc.setLocalDescription(sdp {}, d); send(code, Sig("offer", sdp = d.description)) }, mc)
     }
 
     private fun handle(from: String, s: Sig) {
