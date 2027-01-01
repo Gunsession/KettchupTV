@@ -18,8 +18,8 @@ android {
         applicationId = "com.kettchuptv.tv"
         minSdk = 23
         targetSdk = 36
-        versionCode = 431
-        versionName = "2.23.1"
+        versionCode = 432
+        versionName = "2.23.2"
         // Phones and TVs are ARM; leaving out the x86 copies of WebRTC keeps the download small.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // When kettchup.gatewayBase is set, the app talks to the gateway and skips

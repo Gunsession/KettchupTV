@@ -57,6 +57,8 @@ fun SettingsScreen(repo: Repository, onAdmin: () -> Unit, onDashboard: () -> Uni
         item {
             Section("App") {
                 Info("Version", BuildConfig.VERSION_NAME)
+                // Share this with new staff: Downloader app code, or the short link in a phone browser.
+                Info("Downloader code", "2500092  (aftv.news/2500092)")
                 updateStatus?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = K.Mustard) }
                 PrimaryButton(if (checking) "Checking\u2026" else "Check for updates", {
                     if (checking) return@PrimaryButton
