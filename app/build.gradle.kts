@@ -18,8 +18,8 @@ android {
         applicationId = "com.kettchuptv.tv"
         minSdk = 23
         targetSdk = 36
-        versionCode = 370
-        versionName = "2.17.0"
+        versionCode = 380
+        versionName = "2.18.0"
         // When kettchup.gatewayBase is set, the app talks to the gateway and skips
         // login entirely (the gateway injects the one shared account). Otherwise it
         // talks to Nova directly and shows the sign-in screen.
@@ -90,6 +90,8 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.7.1")
     implementation("androidx.media3:media3-ui:1.7.1")
     implementation("androidx.media3:media3-session:1.7.1")
+    implementation("com.google.android.gms:play-services-cast-framework:22.1.0")
+    implementation("androidx.mediarouter:mediarouter:1.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
 }

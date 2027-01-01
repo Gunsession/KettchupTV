@@ -38,6 +38,8 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.kettchuptv.tv.ui.components.Pressable
+import com.kettchuptv.tv.ui.components.PrimaryButton
+import com.kettchuptv.tv.ui.components.SecondaryButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.LaunchedEffect
@@ -163,8 +165,12 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
         com.kettchuptv.tv.data.LiveViewer(titleKey = titleKey, title = statTitle, key = key, url = url, image = entry?.image.orEmpty(),
             sub = entry?.subtitle.orEmpty(), pos = player.currentPosition / 1000, dur = player.duration.coerceAtLeast(0) / 1000)
     }, onDismiss = { inviting = false })
+    var applyQualityRef: ((String) -> Unit)? = null
     // Quality: "best" (default), "auto" (adapts to the connection) or a height like 720.
-    var quality by remember { mutableStateOf("best") }
+    val prefs = remember { context.getSharedPreferences("odyssey_player", android.content.Context.MODE_PRIVATE) }
+    // Remembered across videos on this device.
+    var quality by remember { mutableStateOf(prefs.getString("quality", "best") ?: "best") }
+    var qualityApplied by remember { mutableStateOf(false) }
     var heights by remember { mutableStateOf(listOf<Int>()) }
     var playingHeight by remember { mutableStateOf(0) }
     var picking by remember { mutableStateOf(false) }
@@ -174,6 +180,7 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 heights = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
                     .flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it) }.map { g.getTrackFormat(it).height } }
                     .filter { it > 0 }.distinct().sortedDescending()
+                if (!qualityApplied && heights.isNotEmpty()) { qualityApplied = true; if (quality != "best") applyQualityRef?.invoke(quality) }
             }
             override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) { playingHeight = v.height }
         }
@@ -182,6 +189,7 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
     }
     fun applyQuality(q: String) {
         quality = q
+        prefs.edit().putString("quality", q).apply()
         val b = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
         when (q) {
             "best" -> b.setForceHighestSupportedBitrate(true)
@@ -197,6 +205,7 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
         }
         player.trackSelectionParameters = b.build()
     }
+    applyQualityRef = ::applyQuality
     fun label(h: Int) = if (h >= 2160) "4K" else "${h}p"
     if (picking) androidx.compose.ui.window.Dialog(onDismissRequest = { picking = false }) {
         Column(Modifier.widthIn(max = 360.dp).background(K.Surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(20.dp),
@@ -211,6 +220,70 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
             }
             if (heights.isEmpty()) Text("This title has one quality only.", style = MaterialTheme.typography.bodySmall, color = K.TextMuted)
         }
+    }
+    // --- Next episode (auto-plays at the end) and Skip intro --------------------------------
+    var next by remember { mutableStateOf<Pair<com.kettchuptv.tv.data.model.Episode, com.kettchuptv.tv.data.model.Series>?>(null) }
+    LaunchedEffect(key) {
+        val e = entry ?: return@LaunchedEffect
+        if (!key.startsWith("episode:")) return@LaunchedEffect
+        val app = context.applicationContext as? com.kettchuptv.tv.KettchupApp ?: return@LaunchedEffect
+        val s = runCatching { app.repo.series(e.titleId) }.getOrNull() ?: return@LaunchedEffect
+        val all = s.seasons.orEmpty().flatMap { it.episodes.orEmpty() }
+        val i = all.indexOfFirst { it.id == mediaId }
+        next = all.getOrNull(i + 1)?.takeIf { i >= 0 && !it.streamUrl.isNullOrBlank() }?.let { it to s }
+    }
+    fun playNext() {
+        val (e, s) = next ?: return
+        val k = Library.episodeKey(e.id)
+        Library.started(com.kettchuptv.tv.data.WatchEntry(k, s.id, true, s.title, e.title, e.image ?: s.backdrop ?: s.image, e.id))
+        com.kettchuptv.tv.Playback.open(e.streamUrl!!, "${s.title} \u00b7 ${e.title}", k, 0)
+    }
+    var posMs by remember { mutableStateOf(0L) }
+    var durMs by remember { mutableStateOf(0L) }
+    var nextCancelled by remember { mutableStateOf(false) }
+    var introSkipped by remember { mutableStateOf(false) }
+    LaunchedEffect(player) { while (true) { posMs = player.currentPosition; durMs = player.duration.takeIf { it > 0 } ?: 0; delay(500) } }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED && !nextCancelled) playNext() }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l) }
+    }
+    val nextIn = if (next != null && !nextCancelled && durMs > 0) (durMs - posMs).takeIf { it in 1..20_000 } else null
+    val showSkip = key.startsWith("episode:") && !introSkipped && posMs in 5_000..180_000 && durMs > 600_000
+
+    // --- Chromecast: hand the stream to the TV and pause here -----------------------------
+    val cast = remember { runCatching { com.google.android.gms.cast.framework.CastContext.getSharedInstance(context) }.getOrNull() }
+    var castingTo by remember { mutableStateOf<String?>(null) }
+    DisposableEffect(cast) {
+        val mgr = cast?.sessionManager
+        val l = object : com.google.android.gms.cast.framework.SessionManagerListener<com.google.android.gms.cast.framework.CastSession> {
+            override fun onSessionStarted(s: com.google.android.gms.cast.framework.CastSession, id: String) { castTo(s) }
+            override fun onSessionResumed(s: com.google.android.gms.cast.framework.CastSession, wasSuspended: Boolean) { castTo(s) }
+            override fun onSessionEnded(s: com.google.android.gms.cast.framework.CastSession, error: Int) { castingTo = null }
+            override fun onSessionStarting(s: com.google.android.gms.cast.framework.CastSession) {}
+            override fun onSessionStartFailed(s: com.google.android.gms.cast.framework.CastSession, error: Int) {}
+            override fun onSessionEnding(s: com.google.android.gms.cast.framework.CastSession) {}
+            override fun onSessionResuming(s: com.google.android.gms.cast.framework.CastSession, id: String) {}
+            override fun onSessionResumeFailed(s: com.google.android.gms.cast.framework.CastSession, error: Int) {}
+            override fun onSessionSuspended(s: com.google.android.gms.cast.framework.CastSession, reason: Int) {}
+            fun castTo(s: com.google.android.gms.cast.framework.CastSession) {
+                if (offline) return
+                val md = com.google.android.gms.cast.MediaMetadata(com.google.android.gms.cast.MediaMetadata.MEDIA_TYPE_MOVIE).apply {
+                    putString(com.google.android.gms.cast.MediaMetadata.KEY_TITLE, title)
+                    entry?.image?.let { addImage(com.google.android.gms.common.images.WebImage(android.net.Uri.parse(it))) }
+                }
+                val info = com.google.android.gms.cast.MediaInfo.Builder(url).setContentType("application/x-mpegURL")
+                    .setStreamType(com.google.android.gms.cast.MediaInfo.STREAM_TYPE_BUFFERED).setMetadata(md).build()
+                s.remoteMediaClient?.load(com.google.android.gms.cast.MediaLoadRequestData.Builder().setMediaInfo(info)
+                    .setCurrentTime(player.currentPosition).setAutoplay(true).build())
+                player.pause()
+                castingTo = s.castDevice?.friendlyName ?: "your TV"
+            }
+        }
+        mgr?.addSessionManagerListener(l, com.google.android.gms.cast.framework.CastSession::class.java)
+        onDispose { mgr?.removeSessionManagerListener(l, com.google.android.gms.cast.framework.CastSession::class.java) }
     }
     val sleepSteps = listOf(0, 15, 30, 45, 60, 90)
     var sleepStep by remember { mutableStateOf(0) }
@@ -324,6 +397,25 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 Icon(Icons.Filled.Close, contentDescription = "Close player", tint = Color.White)
             }
         }
+        if (!mini && !inPip) Column(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 96.dp), horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            castingTo?.let { Text("Playing on $it", style = MaterialTheme.typography.titleMedium, color = Color.White,
+                modifier = Modifier.background(Color.Black.copy(alpha = .7f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(12.dp)) }
+            if (showSkip) Pressable({ player.seekTo(posMs + 85_000); introSkipped = true }, shape = CircleShape, color = Color.Black.copy(alpha = .7f)) {
+                Text("Skip intro \u203a", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
+            }
+            nextIn?.let { ms ->
+                Column(Modifier.background(Color.Black.copy(alpha = .8f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Next episode in ${ms / 1000 + 1} s", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    next?.first?.title?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = K.TextSoft, maxLines = 1) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton("Play now", { playNext() })
+                        SecondaryButton("Cancel", { nextCancelled = true })
+                    }
+                }
+            }
+        }
         AnimatedVisibility(controlsVisible && !inPip && !mini, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
             Row(
                 Modifier.fillMaxWidth()
@@ -351,6 +443,11 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 Pressable({ setVol(vol + 1) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume up", tint = Color.White)
                 }
+                if (cast != null && !offline && com.kettchuptv.tv.ui.components.LocalCompact.current) androidx.compose.ui.viewinterop.AndroidView({ ctx ->
+                    androidx.mediarouter.app.MediaRouteButton(android.view.ContextThemeWrapper(ctx, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)).also {
+                        com.google.android.gms.cast.framework.CastButtonFactory.setUpMediaRouteButton(ctx.applicationContext, it)
+                    }
+                }, Modifier.size(44.dp))
                 if (key.isNotBlank()) Pressable({ inviting = true }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.Filled.GroupAdd, contentDescription = "Watch together", tint = Color.White)
                 }

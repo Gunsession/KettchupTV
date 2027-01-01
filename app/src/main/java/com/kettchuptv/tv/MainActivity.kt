@@ -127,7 +127,7 @@ object Routes {
         "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}&key=${Uri.encode(key)}&start=$startMs"
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     // Android 8–11 has no auto-enter, so shrink the player when the person leaves the app.
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
