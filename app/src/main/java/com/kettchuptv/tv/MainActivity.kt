@@ -86,6 +86,7 @@ class KettchupApp : Application() {
         AdminApi.init(headers)
         com.kettchuptv.tv.data.Stats.init(headers)
         com.kettchuptv.tv.data.Social.init(headers)
+        com.kettchuptv.tv.data.Party.init(headers)
         com.kettchuptv.tv.data.Social.initStatus(this)
         com.kettchuptv.tv.offline.Downloads.init(this, headers)
         // Offline downloads: drop expired ones and re-check this device now and every 6 hours.
@@ -119,12 +120,12 @@ object Routes {
     const val DOWNLOADS = "downloads"
     const val SERIES = "series/{id}"
     const val MOVIE = "movie/{id}"
-    const val PLAYER = "player?url={url}&title={title}&key={key}&start={start}"
+    const val PLAYER = "player?url={url}&title={title}&key={key}&start={start}&party={party}"
     fun movie(id: String) = "movie/${Uri.encode(id)}"
     fun series(id: String) = "series/${Uri.encode(id)}"
     /** [startMs] -1 = resume where this device left off. */
-    fun player(url: String, title: String, key: String = "", startMs: Long = -1) =
-        "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}&key=${Uri.encode(key)}&start=$startMs"
+    fun player(url: String, title: String, key: String = "", startMs: Long = -1, party: String = "") =
+        "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}&key=${Uri.encode(key)}&start=$startMs&party=$party"
 }
 
 class MainActivity : androidx.fragment.app.FragmentActivity() {
@@ -206,12 +207,13 @@ private fun AppNav(repo: Repository) {
                 navArgument("title") { type = NavType.StringType; defaultValue = "" },
                 navArgument("key") { type = NavType.StringType; defaultValue = "" },
                 navArgument("start") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("party") { type = NavType.StringType; defaultValue = "" },
             ),
         ) { e ->
             // The player lives above the screens (so it can shrink to a mini player); this route just starts it.
             val a = e.arguments
             androidx.compose.runtime.LaunchedEffect(Unit) {
-                Playback.open(a?.getString("url").orEmpty(), a?.getString("title").orEmpty(), a?.getString("key").orEmpty(), a?.getLong("start") ?: -1L)
+                Playback.open(a?.getString("url").orEmpty(), a?.getString("title").orEmpty(), a?.getString("key").orEmpty(), a?.getLong("start") ?: -1L, a?.getString("party").orEmpty().ifBlank { null })
                 nav.popBackStack()
             }
         }
@@ -236,7 +238,9 @@ object Playback {
     data class Session(val url: String, val title: String, val key: String, val startMs: Long, val id: Long = System.nanoTime())
     var session by androidx.compose.runtime.mutableStateOf<Session?>(null)
     var mini by androidx.compose.runtime.mutableStateOf(false)
-    fun open(url: String, title: String, key: String, startMs: Long) { session = Session(url, title, key, startMs); mini = false }
+    /** The watch party this player is in, if any. */
+    var partyId by androidx.compose.runtime.mutableStateOf<String?>(null)
+    fun open(url: String, title: String, key: String, startMs: Long, party: String? = null) { session = Session(url, title, key, startMs); mini = false; partyId = party }
 }
 
 /** A top-level destination wrapped in the rail / bottom bar. Switching tabs keeps one copy of each on the stack. */

@@ -285,6 +285,33 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
         mgr?.addSessionManagerListener(l, com.google.android.gms.cast.framework.CastSession::class.java)
         onDispose { mgr?.removeSessionManagerListener(l, com.google.android.gms.cast.framework.CastSession::class.java) }
     }
+    // --- Watch party: the host reports, guests follow --------------------------------------
+    val partyId = com.kettchuptv.tv.Playback.partyId
+    var partyView by remember { mutableStateOf<com.kettchuptv.tv.data.PartyView?>(null) }
+    var partyIncoming by remember { mutableStateOf<List<com.kettchuptv.tv.data.PartyEvent>>(emptyList()) }
+    var partyNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(partyId) {
+        val id = partyId ?: return@LaunchedEffect
+        var since = 0L
+        while (true) {
+            val (v, ended) = com.kettchuptv.tv.data.Party.get(id, since)
+            if (ended) { partyNote = "The watch party has ended."; com.kettchuptv.tv.Playback.partyId = null; partyView = null; break }
+            if (v != null) {
+                partyView = v; since = v.seq; if (v.events.isNotEmpty()) partyIncoming = v.events
+                if (v.isHost) com.kettchuptv.tv.data.Party.state(id, player.currentPosition, player.isPlaying)
+                else {
+                    val target = v.state.pos + if (v.state.playing) v.state.ageMs else 0
+                    if (kotlin.math.abs(target - player.currentPosition) > 3_000) player.seekTo(target)
+                    if (v.state.playing && !player.isPlaying) player.play()
+                    if (!v.state.playing && player.isPlaying) player.pause()
+                }
+            }
+            delay(1_500)
+        }
+    }
+    DisposableEffect(partyId) { onDispose { partyId?.let { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.kettchuptv.tv.data.Party.leave(it) } } } }
+    val partyRecent = com.kettchuptv.tv.ui.components.rememberRecent(partyIncoming)
+    LaunchedEffect(partyNote) { if (partyNote != null) { delay(5_000); partyNote = null } }
     val sleepSteps = listOf(0, 15, 30, 45, 60, 90)
     var sleepStep by remember { mutableStateOf(0) }
     val activity = context as? Activity
@@ -397,6 +424,11 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 Icon(Icons.Filled.Close, contentDescription = "Close player", tint = Color.White)
             }
         }
+        if (!mini && !inPip && (partyView != null || partyRecent.isNotEmpty())) com.kettchuptv.tv.ui.components.PartyOverlay(partyView, partyRecent, controls = controlsVisible,
+            onSay = { t, x -> partyId?.let { id -> scope.launch { com.kettchuptv.tv.data.Party.say(id, t, x) } } },
+            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 80.dp))
+        partyNote?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White,
+            modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .7f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(14.dp)) }
         if (!mini && !inPip) Column(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 96.dp), horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             castingTo?.let { Text("Playing on $it", style = MaterialTheme.typography.titleMedium, color = Color.White,

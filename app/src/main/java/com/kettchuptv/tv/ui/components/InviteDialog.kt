@@ -23,11 +23,15 @@ fun InviteDialog(what: () -> LiveViewer, onDismiss: () -> Unit) {
     var people by remember { mutableStateOf<List<Person>?>(null) }
     val picked = remember { mutableStateListOf<String>() }
     var status by remember { mutableStateOf<String?>(null) }
+    // Watch party: everyone stays in step with you, with reactions and chat.
+    var asParty by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { people = Social.people() }
     fun send(to: List<String>?) = scope.launch {
         status = "Sending\u2026"
-        val n = Social.invite(to, what())
+        val v = what()
+        val party = if (asParty) (com.kettchuptv.tv.Playback.partyId ?: com.kettchuptv.tv.data.Party.start(v, v.pos * 1000)?.also { com.kettchuptv.tv.Playback.partyId = it }) else null
+        val n = Social.invite(to, v, party)
         status = if (n == null) "Couldn't send the invite. Try again." else "Invite sent to $n ${if (n == 1) "person" else "people"}."
         if (n != null) { kotlinx.coroutines.delay(1_200); onDismiss() }
     }
@@ -59,6 +63,10 @@ fun InviteDialog(what: () -> LiveViewer, onDismiss: () -> Unit) {
                         }
                     }
                 }
+            }
+            if (myStatus == "online") Pressable({ asParty = !asParty }, Modifier.fillMaxWidth(), color = if (asParty) K.Accent.copy(alpha = .25f) else K.SurfaceHi, focusScale = 1.02f) {
+                Text((if (asParty) "\u2713 " else "") + "Watch party: keep everyone in sync, with reactions and chat", style = MaterialTheme.typography.bodyMedium, color = K.Text,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp))
             }
             status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = K.Mustard) }
             if (!l.isNullOrEmpty() && myStatus == "online") {

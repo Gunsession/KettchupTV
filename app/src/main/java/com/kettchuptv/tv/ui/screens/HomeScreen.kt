@@ -91,7 +91,9 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
     if (joining == null) invites.firstOrNull()?.let { inv ->
         val v = inv.asViewer()
         val drop = { scope.launch { com.kettchuptv.tv.data.Social.dismiss(inv.id) } }
-        JoinDialog(v, intro = "${inv.from} invited you to watch together", onDismiss = { drop() }) { startMs -> drop(); onNavigate(joinRoute(v, startMs)) }
+        val isParty = inv.party.isNotBlank()
+        JoinDialog(v, intro = if (isParty) "${inv.from} invited you to a watch party" else "${inv.from} invited you to watch together", party = isParty,
+            onDismiss = { drop() }) { startMs -> drop(); onNavigate(joinRoute(v, startMs, if (isParty && startMs > 0) inv.party else "")) }
     }
     LaunchedEffect(attempt) {
         error = null
@@ -260,12 +262,12 @@ private fun FeaturedHero(m: Movie, onOpen: () -> Unit, onSignOut: () -> Unit) {
 }
 
 /** Start the same stream as [v] on this device, at [startMs]. */
-private fun joinRoute(v: com.kettchuptv.tv.data.LiveViewer, startMs: Long): String {
+private fun joinRoute(v: com.kettchuptv.tv.data.LiveViewer, startMs: Long, party: String = ""): String {
     val titleId = v.titleKey.substringAfter(':')
     val key = v.key.ifBlank { (if (v.isSeries) "episode:" else "movie:") + titleId }
     Library.started(WatchEntry(key, titleId, isSeries = v.isSeries, title = v.title, subtitle = v.sub.ifBlank { null },
         image = v.image.ifBlank { null }, episodeId = if (key.startsWith("episode:")) key.substringAfter(':') else null))
-    return Routes.player(v.url, if (v.sub.isBlank()) v.title else "${v.title} · ${v.sub}", key, startMs)
+    return Routes.player(v.url, if (v.sub.isBlank()) v.title else "${v.title} · ${v.sub}", key, startMs, party)
 }
 
 @Composable
@@ -296,7 +298,7 @@ private fun LiveRow(viewers: List<com.kettchuptv.tv.data.LiveViewer>, onPick: (c
 }
 
 @Composable
-private fun JoinDialog(v: com.kettchuptv.tv.data.LiveViewer, intro: String? = null, onDismiss: () -> Unit, onStart: (Long) -> Unit) {
+private fun JoinDialog(v: com.kettchuptv.tv.data.LiveViewer, intro: String? = null, party: Boolean = false, onDismiss: () -> Unit, onStart: (Long) -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.widthIn(max = 460.dp).background(K.Surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(24.dp),
@@ -306,7 +308,7 @@ private fun JoinDialog(v: com.kettchuptv.tv.data.LiveViewer, intro: String? = nu
             Text(v.title, style = MaterialTheme.typography.headlineSmall, color = K.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${v.who} is watching${if (v.sub.isBlank()) "" else " " + v.sub}, ${clockOf(v.nowMs)} in.",
                 style = MaterialTheme.typography.bodyMedium, color = K.TextSoft)
-            PrimaryButton("Watch with ${v.who.take(18)} · ${clockOf(v.nowMs)}", { onStart(v.nowMs) }, Modifier.fillMaxWidth())
+            PrimaryButton(if (party) "Join the party · ${clockOf(v.nowMs)}" else "Watch with ${v.who.take(18)} · ${clockOf(v.nowMs)}", { onStart(v.nowMs) }, Modifier.fillMaxWidth())
             SecondaryButton("Start from the beginning", { onStart(0) }, Modifier.fillMaxWidth())
             SecondaryButton(if (intro != null) "Not now" else "Cancel", onDismiss, Modifier.fillMaxWidth())
         }

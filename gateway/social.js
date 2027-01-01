@@ -45,7 +45,7 @@ function invite(fromKey, body) {
     from: nameOf(all[fromKey]), fromCode: devices.codeOf(fromKey), ts: Date.now(),
     titleKey: /^(movie|series):[A-Za-z0-9_-]{1,40}$/.test(body.titleKey || '') ? body.titleKey : '',
     key: /^(movie|episode):[A-Za-z0-9_-]{1,40}$/.test(body.key || '') ? body.key : '',
-    title: str(body.title, 120), sub: str(body.sub, 120), image: http(body.image), url, pos: num(body.pos), dur: num(body.dur),
+    title: str(body.title, 120), sub: str(body.sub, 120), party: /^[0-9a-f]{16}$/.test(body.party || '') ? body.party : '', image: http(body.image), url, pos: num(body.pos), dur: num(body.dur),
   };
   sweep();
   for (const k of reachable) {

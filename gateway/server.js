@@ -49,6 +49,7 @@ const devices = require('./devices');
 const stats = require('./stats');
 const social = require('./social');
 const presence = require('./presence');
+const party = require('./party');
 
 // Behind nginx the real client is in X-Forwarded-For.
 const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
@@ -162,7 +163,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     const deviceKey = String(req.headers['x-device-key'] || '').toLowerCase();
-    if ((DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/') || path.startsWith('/stats/'))) || path.startsWith('/admin/') || path.startsWith('/social/')) {
+    if ((DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/') || path.startsWith('/stats/'))) || path.startsWith('/admin/') || path.startsWith('/social/') || path.startsWith('/party/')) {
       const v = devices.check(deviceKey, String(req.headers['x-device-name'] || '').slice(0, 80), clientIp(req),
         String(req.headers['x-app-version'] || '').slice(0, 20));
       if (!v.ok) {
@@ -172,6 +173,20 @@ const server = http.createServer(async (req, res) => {
       if (path.startsWith('/admin/')) return admin(req, res, path, deviceKey, v.device);
     }
 
+    if (path.startsWith('/party/')) {
+      const json = (status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
+      try {
+        if (path === '/party/get') return json(200, party.get(deviceKey, url.searchParams.get('id'), url.searchParams.get('since')));
+        if (req.method !== 'POST') return json(405, { error: 'method' });
+        let body = {};
+        try { body = JSON.parse(await readBody(req) || '{}') || {}; } catch (_) {}
+        if (path === '/party/start') return json(200, { id: party.start(deviceKey, body) });
+        if (path === '/party/state') { party.state(deviceKey, body); return json(200, { ok: true }); }
+        if (path === '/party/say') { party.say(deviceKey, body); return json(200, { ok: true }); }
+        if (path === '/party/leave') { party.leave(deviceKey, body.id); return json(200, { ok: true }); }
+      } catch (e) { return json(e.message === 'party_ended' ? 404 : 400, { error: e.message }); }
+      return json(404, { error: 'not_found' });
+    }
     if (path.startsWith('/social/')) {
       const json = (status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
       if (path === '/social/people') return json(200, social.people(deviceKey));

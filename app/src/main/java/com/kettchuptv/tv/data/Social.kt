@@ -17,7 +17,7 @@ data class Person(val code: String = "", val name: String = "", val watching: St
 data class Invite(
     val id: String = "", val from: String = "", val fromCode: String = "", val titleKey: String = "", val key: String = "",
     val title: String = "", val sub: String = "", val image: String = "", val url: String = "",
-    val pos: Long = 0, val dur: Long = 0, val ageSec: Long = 0, val live: Boolean = false,
+    val pos: Long = 0, val dur: Long = 0, val ageSec: Long = 0, val live: Boolean = false, val party: String = "",
 ) {
     /** As a viewer to join: follows the sender's position while they're still watching. */
     fun asViewer() = LiveViewer(fromCode, false, titleKey, title, key, url, image, sub, from, "online", pos, dur, if (live) ageSec else 0)
@@ -65,9 +65,9 @@ object Social {
     }
 
     /** [to] is device codes, or null for everyone. Returns how many got it, or null on failure. */
-    suspend fun invite(to: List<String>?, v: LiveViewer): Int? = withContext(Dispatchers.IO) {
+    suspend fun invite(to: List<String>?, v: LiveViewer, party: String? = null): Int? = withContext(Dispatchers.IO) {
         val body = mapOf("to" to (to ?: "all"), "titleKey" to v.titleKey, "key" to v.key, "title" to v.title, "sub" to v.sub,
-            "image" to v.image, "url" to v.url, "pos" to v.pos, "dur" to v.dur)
+            "image" to v.image, "url" to v.url, "pos" to v.pos, "dur" to v.dur, "party" to party.orEmpty())
         runCatching { call("invite", body)?.let { (gson.fromJson(it, Map::class.java)["sent"] as? Double)?.toInt() } }.getOrNull()
     }
 
