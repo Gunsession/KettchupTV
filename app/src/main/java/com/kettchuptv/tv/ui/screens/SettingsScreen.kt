@@ -93,7 +93,7 @@ fun SettingsScreen(repo: Repository, onAdmin: () -> Unit) {
                     "private" -> "Private: others see you're on Odyssey, but not what you're watching, and can't join you."
                     "offline" -> "Offline: you're hidden from everyone and won't get invites."
                     else -> "Online: others can see what you're watching, join you and invite you."
-                }, style = MaterialTheme.typography.bodyMedium, color = K.TextMuted)
+                } + " Admins can still see what every device is watching.", style = MaterialTheme.typography.bodyMedium, color = K.TextMuted)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("online" to "Online", "private" to "Private", "offline" to "Offline").forEach { (v, label) ->
                         com.kettchuptv.tv.ui.components.Chip(label, st == v) {
