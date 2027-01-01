@@ -1,5 +1,8 @@
 package com.kettchuptv.tv.ui.screens
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Close
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,11 +63,11 @@ private fun SavedAndWatching(onNavigate: (String) -> Unit) {
     ) {
         if (watching.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { Heading("Continue watching") }
-            items(watching, key = { "w:" + it.key }) { e -> WatchCard(e, Modifier.fillMaxWidth(), w) { onNavigate(e.route()) } }
+            items(watching, key = { "w:" + it.key }) { e -> Removable("Remove from Continue watching", { Library.forget(e.key) }) { WatchCard(e, Modifier.fillMaxWidth(), w) { onNavigate(e.route()) } } }
         }
         if (saved.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { Heading("My List", top = watching.isNotEmpty()) }
-            items(saved, key = { "s:" + it.id }) { t -> SavedCard(t, Modifier.fillMaxWidth(), w) { onNavigate(t.route()) } }
+            items(saved, key = { "s:" + it.id }) { t -> Removable("Remove from My List", { Library.toggle(t) }) { SavedCard(t, Modifier.fillMaxWidth(), w) { onNavigate(t.route()) } } }
         }
     }
 }
@@ -72,3 +75,15 @@ private fun SavedAndWatching(onNavigate: (String) -> Unit) {
 @Composable
 private fun Heading(text: String, top: Boolean = false) =
     Text(text, style = MaterialTheme.typography.headlineLarge, color = K.Text, modifier = Modifier.padding(top = if (top) 16.dp else 0.dp))
+
+/** A card with a small remove (✕) button in its corner. */
+@Composable
+private fun Removable(label: String, onRemove: () -> Unit, card: @Composable () -> Unit) {
+    Box {
+        card()
+        com.kettchuptv.tv.ui.components.Pressable(onRemove, Modifier.align(androidx.compose.ui.Alignment.TopEnd).padding(6.dp).size(32.dp),
+            shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color.Black.copy(alpha = .65f)) {
+            androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Filled.Close, contentDescription = label, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+        }
+    }
+}
