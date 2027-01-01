@@ -13,3 +13,24 @@
 # Strip debug logging.
 -assumenosideeffects class android.util.Log { public static int v(...); public static int d(...); public static int i(...); }
 -repackageclasses ''
+
+# Retrofit talks to the server through interfaces read by reflection.
+-keepattributes Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, AnnotationDefault
+-keep,allowobfuscation,allowshrinking interface retrofit2.Call
+-keep,allowobfuscation,allowshrinking class retrofit2.Response
+-keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
+-if interface * { @retrofit2.http.* <methods>; }
+-keep,allowobfuscation interface <1>
+-keep,allowobfuscation,allowshrinking @retrofit2.http.* class *
+-dontwarn retrofit2.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
+# Our API interface and its annotations.
+-keep interface com.odyssey.tv.data.**Api { *; }
+# Gson TypeAdapters and generic types.
+-keep class com.google.gson.** { *; }
+-dontwarn com.google.gson.**
+-keepclassmembers,allowobfuscation class * { @com.google.gson.annotations.SerializedName <fields>; }
+# Kotlin metadata, coroutines.
+-keepclassmembers class kotlin.Metadata { *; }
+-dontwarn kotlinx.**
