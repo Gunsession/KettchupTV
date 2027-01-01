@@ -40,9 +40,12 @@ object Party {
     }
 
     /** null = couldn't reach the server this time; ended = the party is over. */
+    /** Set after a 429: the caller waits a few seconds before polling again. */
+    @Volatile var backOff = false
     suspend fun get(id: String, since: Long): Pair<PartyView?, Boolean> = withContext(Dispatchers.IO) {
         runCatching {
             val (code, s) = call("get?id=$id&since=$since")
+            backOff = code == 429
             when (code) { 200 -> gson.fromJson(s, PartyView::class.java) to false; 404 -> null to true; else -> null to false }
         }.getOrDefault(null to false)
     }

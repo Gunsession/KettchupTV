@@ -65,6 +65,7 @@ fun titleRoute(m: Movie) =
 @Composable
 fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> Unit) {
     var data by remember { mutableStateOf<HomeData?>(null) }
+    val kids by com.kettchuptv.tv.data.AdminApi.isKids.collectAsState()
     val watching by Library.watching.collectAsState()
     val saved by Library.myList.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
@@ -74,11 +75,11 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
     var catalog by remember { mutableStateOf<List<com.kettchuptv.tv.data.model.Movie>>(emptyList()) }
     LaunchedEffect(Unit) { runCatching { repo.catalog.all() }.onSuccess { catalog = it } }
     val statsAll by com.kettchuptv.tv.data.Stats.titles.collectAsState()
-    val trending = remember(catalog, statsAll) {
-        catalog.distinctBy { it.id }.map { it to (statsAll[(if (com.kettchuptv.tv.data.Catalog.isSeries(it)) "series:" else "movie:") + it.id]?.views ?: 0) }
+    val trending = remember(catalog, statsAll, kids) {
+        catalog.filter { !kids || com.kettchuptv.tv.data.Catalog.kidsOk(it) }.distinctBy { it.id }.map { it to (statsAll[(if (com.kettchuptv.tv.data.Catalog.isSeries(it)) "series:" else "movie:") + it.id]?.views ?: 0) }
             .filter { it.second > 0 }.sortedByDescending { it.second }.take(20).map { it.first }
     }
-    val because = remember(catalog, watching) { becauseYouWatched(catalog, watching) }
+    val because = remember(catalog, watching, kids) { becauseYouWatched(catalog.filter { !kids || com.kettchuptv.tv.data.Catalog.kidsOk(it) }, watching) }
     val live by com.kettchuptv.tv.data.Stats.live.collectAsState()
     val others = live.filter { !it.self }
     var joining by remember { mutableStateOf<com.kettchuptv.tv.data.LiveViewer?>(null) }
@@ -108,7 +109,19 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
         data = HomeData(emptyList(), rows)
     }
 
-    val d = data
+    val d = data?.let { h -> if (!kids) h else h.copy(rows = h.rows.map { (c, l) -> c to l.filter(com.kettchuptv.tv.data.Catalog::kidsOk) }.filter { it.second.isNotEmpty() }) }
+    // Admin announcements pop up once.
+    var news by remember { mutableStateOf<com.kettchuptv.tv.data.Announcement?>(null) }
+    LaunchedEffect(Unit) { while (true) { com.kettchuptv.tv.data.Social.unseenAnnouncement()?.let { news = it }; kotlinx.coroutines.delay(300_000) } }
+    news?.let { a ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { com.kettchuptv.tv.data.Social.markSeen(a); news = null }) {
+            Column(Modifier.widthIn(max = 460.dp).background(K.Surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("\uD83D\uDCE3 From ${a.by.ifBlank { "Odyssey" }}", style = MaterialTheme.typography.titleMedium, color = K.Mustard)
+                Text(a.text, style = MaterialTheme.typography.bodyLarge, color = K.Text)
+                PrimaryButton("OK", { com.kettchuptv.tv.data.Social.markSeen(a); news = null }, Modifier.fillMaxWidth())
+            }
+        }
+    }
     val g = gutter
     when {
         error != null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {

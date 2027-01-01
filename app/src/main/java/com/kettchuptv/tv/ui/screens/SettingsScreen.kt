@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 /** App version and updates, this device's details, and (on admin devices) the device list. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(repo: Repository, onAdmin: () -> Unit) {
+fun SettingsScreen(repo: Repository, onAdmin: () -> Unit, onDashboard: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val isAdmin by AdminApi.isAdmin.collectAsState()
     var updateStatus by remember { mutableStateOf<String?>(null) }
@@ -117,6 +117,7 @@ fun SettingsScreen(repo: Repository, onAdmin: () -> Unit) {
             Section("Admin") {
                 Text("Approve new devices and manage who has access.", style = MaterialTheme.typography.bodyMedium, color = K.TextMuted)
                 PrimaryButton("Manage devices", onAdmin)
+                SecondaryButton("Dashboard & announcements", onDashboard)
             }
         }
     }

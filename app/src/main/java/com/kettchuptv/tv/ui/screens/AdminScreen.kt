@@ -109,6 +109,7 @@ fun AdminScreen(onBack: () -> Unit) {
                     if (confirmAdmin == d.code) { confirmAdmin = null; act(d.code) { AdminApi.setAdmin(d.code, !d.admin) } }
                     else { confirmAdmin = d.code; confirmRevoke = null }
                 },
+                onKids = { act(d.code) { AdminApi.setKids(d.code, !d.kids) } },
                 onEdit = { editing = d.code },
                 onRename = { label -> editing = null; act(d.code) { AdminApi.rename(d.code, label) } },
             )
@@ -162,7 +163,7 @@ private fun PendingCard(d: PendingDevice, busy: Boolean, onApprove: (String) -> 
 private fun ApprovedCard(
     d: ApprovedDevice, isSelf: Boolean, busy: Boolean, confirming: Boolean, editing: Boolean,
     onRevoke: () -> Unit, onCancel: () -> Unit, onEdit: () -> Unit, onRename: (String) -> Unit,
-    confirmingAdmin: Boolean = false, onAdmin: () -> Unit = {},
+    confirmingAdmin: Boolean = false, onAdmin: () -> Unit = {}, onKids: () -> Unit = {},
 ) {
     var label by remember(d.code, editing) { mutableStateOf(d.label) }
     Card {
@@ -191,6 +192,7 @@ private fun ApprovedCard(
             } else {
                 Action("Rename", onClick = onEdit)
                 if (!isSelf) Action(if (d.admin) "Remove admin" else "Make admin", onClick = onAdmin)
+                Action(if (d.kids) "Turn off kids mode" else "Kids mode", onClick = onKids)
             }
             if (!isSelf && !confirmingAdmin) {
                 if (confirming) {

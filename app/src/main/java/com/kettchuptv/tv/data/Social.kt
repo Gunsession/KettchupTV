@@ -71,6 +71,15 @@ object Social {
         runCatching { call("invite", body)?.let { (gson.fromJson(it, Map::class.java)["sent"] as? Double)?.toInt() } }.getOrNull()
     }
 
+    /** The admins' current announcement, once per announcement. */
+    suspend fun unseenAnnouncement(): Announcement? = withContext(Dispatchers.IO) {
+        val a = runCatching { call("announcement")?.let { gson.fromJson(it, Announcement::class.java) } }.getOrNull() ?: return@withContext null
+        if (a.id.isBlank() || (::prefs.isInitialized && prefs.getString("announceSeen", "") == a.id)) null else a
+    }
+    fun markSeen(a: Announcement) { if (::prefs.isInitialized) prefs.edit().putString("announceSeen", a.id).apply() }
+
+    suspend fun sendCrash(text: String): Boolean = withContext(Dispatchers.IO) { runCatching { call("crash", mapOf("text" to text)) != null }.getOrDefault(false) }
+
     suspend fun dismiss(id: String) = withContext(Dispatchers.IO) {
         _invites.value = _invites.value.filterNot { it.id == id }
         runCatching { call("dismiss", mapOf("id" to id)) }

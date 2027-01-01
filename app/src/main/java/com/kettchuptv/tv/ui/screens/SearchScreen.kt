@@ -1,5 +1,7 @@
 package com.kettchuptv.tv.ui.screens
 
+import androidx.compose.runtime.collectAsState
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,7 +64,8 @@ fun SearchScreen(repo: Repository, onNavigate: (String) -> Unit) {
             .onFailure { failed = true }
     }
     val all = titles
-    val results = remember(query, all) { all?.let { repo.catalog.search(it, query) }.orEmpty() }
+    val kids by com.kettchuptv.tv.data.AdminApi.isKids.collectAsState()
+    val results = remember(query, all, kids) { all?.let { repo.catalog.search(it, query) }.orEmpty().filter { !kids || com.kettchuptv.tv.data.Catalog.kidsOk(it) } }
     val g = gutter
     val compact = LocalCompact.current
     val focus = LocalFocusManager.current

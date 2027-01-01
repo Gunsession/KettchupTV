@@ -105,4 +105,7 @@ function nowWatching(deviceKey) {
   return '';
 }
 
-module.exports = { record, titles, nowWatching, live };
+/** The name last reported for a title. */
+const labelOf = (t) => views[t]?.title || '';
+
+module.exports = { record, titles, nowWatching, live, labelOf };

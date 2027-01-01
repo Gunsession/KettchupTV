@@ -72,6 +72,13 @@ class KettchupApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Crash reports: save the stack trace now, send it to the admins on the next start.
+        val crashFile = java.io.File(filesDir, "crash.txt")
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { crashFile.writeText("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n" + android.util.Log.getStackTraceString(e).take(3800)) }
+            previous?.uncaughtException(t, e)
+        }
         // Gateway address: cached value now, fresh copy from GitHub in the background.
         ServerConfig.init(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { ServerConfig.refresh(this@KettchupApp) }
@@ -89,6 +96,11 @@ class KettchupApp : Application() {
         com.kettchuptv.tv.data.Party.init(headers)
         com.kettchuptv.tv.data.Social.initStatus(this)
         com.kettchuptv.tv.offline.Downloads.init(this, headers)
+        if (crashFile.exists()) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            kotlinx.coroutines.delay(5_000)
+            if (com.kettchuptv.tv.data.Social.sendCrash(crashFile.readText())) crashFile.delete()
+        }
+        ServerHealth.start()
         // Offline downloads: drop expired ones and re-check this device now and every 6 hours.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             kotlinx.coroutines.delay(4_000)
@@ -118,6 +130,7 @@ object Routes {
     const val SEARCH = "search"
     const val MY_LIST = "mylist"
     const val DOWNLOADS = "downloads"
+    const val DASHBOARD = "dashboard"
     const val SERIES = "series/{id}"
     const val MOVIE = "movie/{id}"
     const val PLAYER = "player?url={url}&title={title}&key={key}&start={start}&party={party}"
@@ -189,7 +202,8 @@ private fun AppNav(repo: Repository) {
         tab(Tab.Series, nav, signOut) { GenreBrowser(repo, series = true, onNavigate = { nav.navigate(it) }) }
         tab(Tab.MyList, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }) }
         tab(Tab.Downloads, nav, signOut) { DownloadsScreen(onNavigate = { nav.navigate(it) }) }
-        tab(Tab.Settings, nav, signOut) { SettingsScreen(repo, onAdmin = { nav.navigate(Routes.ADMIN) }) }
+        tab(Tab.Settings, nav, signOut) { SettingsScreen(repo, onAdmin = { nav.navigate(Routes.ADMIN) }, onDashboard = { nav.navigate(Routes.DASHBOARD) }) }
+        tab(Tab.Settings, nav, signOut, route = Routes.DASHBOARD) { com.kettchuptv.tv.ui.screens.DashboardScreen(onBack = { nav.popBackStack() }) }
         tab(Tab.Settings, nav, signOut, route = Routes.ADMIN) { AdminScreen(onBack = { nav.popBackStack() }) }
         // Live TV and Radio are off the tab bar: the shared account has no live package.
         composable(Routes.LIVE) { LiveTvScreen(repo, onPlay = play) }

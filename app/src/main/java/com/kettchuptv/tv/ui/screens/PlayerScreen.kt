@@ -306,7 +306,7 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                     if (!v.state.playing && player.isPlaying) player.pause()
                 }
             }
-            delay(1_500)
+            delay(if (com.kettchuptv.tv.data.Party.backOff) 5_000 else 1_500)
         }
     }
     DisposableEffect(partyId) { onDispose { partyId?.let { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.kettchuptv.tv.data.Party.leave(it) } } } }

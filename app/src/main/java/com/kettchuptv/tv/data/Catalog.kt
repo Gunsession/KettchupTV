@@ -107,6 +107,9 @@ class Catalog(private val repo: Repository, private val file: File) {
             .flatMap { alias[it.lowercase()] ?: listOf(it.split(' ').joinToString(" ") { w -> w.replaceFirstChar(Char::uppercase) }) }
             .toSet()
 
+        /** Family-friendly by its genre tags: what a kids-mode device can see. */
+        fun kidsOk(m: com.kettchuptv.tv.data.model.Movie): Boolean = genresOf(m).any { it == "Family" || it == "Animation" }
+
         fun isSeries(m: Movie) = m.isSeries.equals("true", true) || m.isSeries == "1"
     }
 }

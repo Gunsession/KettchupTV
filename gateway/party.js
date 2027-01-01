@@ -6,6 +6,7 @@ const presence = require('./presence');
 
 const IDLE_MS = 15 * 60_000;   // a party nobody has touched for 15 min ends
 const MEMBER_MS = 20_000;      // a guest who stops polling for 20 s has left
+const HOST_GONE_MS = 90_000;
 const parties = new Map();
 
 const str = (v, n) => String(v || '').slice(0, n);
@@ -16,7 +17,8 @@ const nameOf = (k) => { const d = devices.read(devices.DEVICES)[k]; return (d &&
 function sweep() {
   const now = Date.now();
   for (const [id, p] of parties) {
-    if (now - p.touched > IDLE_MS) { parties.delete(id); continue; }
+    // Ends when idle, or when the host has stopped polling (app closed or crashed without leaving).
+    if (now - p.touched > IDLE_MS || now - (p.members.get(p.host) || 0) > HOST_GONE_MS) { parties.delete(id); continue; }
     for (const [k, t] of p.members) if (k !== p.host && now - t > MEMBER_MS) p.members.delete(k);
   }
 }

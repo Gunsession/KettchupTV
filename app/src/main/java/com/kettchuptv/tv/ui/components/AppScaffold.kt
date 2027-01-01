@@ -65,7 +65,7 @@ fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, conte
     val tabs = Tab.entries
     if (LocalCompact.current) {
         Column(Modifier.fillMaxSize().background(K.Ground)) {
-            Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { content() }
+            Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { Column { ServerBanner(); Box(Modifier.weight(1f)) { content() } } }
             Row(
                 Modifier.fillMaxWidth().background(K.Rail).navigationBarsPadding().height(64.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +101,7 @@ fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, conte
                 if (!com.kettchuptv.tv.BuildConfig.NO_LOGIN)
                     RailButton(Icons.AutoMirrored.Filled.Logout, "Sign out", false, onSignOut)
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+            Box(Modifier.weight(1f).fillMaxHeight()) { Column { ServerBanner(); Box(Modifier.weight(1f)) { content() } } }
         }
     }
 }
@@ -111,4 +111,14 @@ private fun RailButton(icon: ImageVector, label: String, selected: Boolean, onCl
     Pressable(onClick, Modifier.size(56.dp), shape = RoundedCornerShape(14.dp), color = K.Rail, focusedColor = K.SurfaceHi, outline = false) { focused ->
         Icon(icon, contentDescription = label, tint = if (focused || selected) K.Accent else K.TextMuted)
     }
+}
+
+/** A strip at the top when the server can't be reached. */
+@Composable
+fun ServerBanner() {
+    val down by com.kettchuptv.tv.ServerHealth.down.collectAsState()
+    if (!down) return
+    Text("Can't reach the Odyssey server right now. Your downloads still play. Retrying\u2026",
+        style = androidx.tv.material3.MaterialTheme.typography.bodyMedium, color = K.Ground,
+        modifier = Modifier.fillMaxWidth().background(K.Mustard).padding(horizontal = 16.dp, vertical = 8.dp))
 }

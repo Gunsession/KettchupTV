@@ -79,7 +79,7 @@ function listAll() {
   return {
     pending: Object.entries(p).map(([k, v]) => ({ code: codeOf(k), name: v.name || '', ip: v.ip || '', version: v.version || '', firstSeen: v.firstSeen || '', lastSeen: v.lastSeen || '' }))
       .sort((x, y) => y.lastSeen.localeCompare(x.lastSeen)),
-    approved: Object.entries(a).map(([k, v]) => ({ code: codeOf(k), label: v.label || '', name: v.name || seen[k]?.name || '', admin: !!v.admin, approvedAt: v.approvedAt || '',
+    approved: Object.entries(a).map(([k, v]) => ({ code: codeOf(k), label: v.label || '', name: v.name || seen[k]?.name || '', admin: !!v.admin, kids: !!v.kids, approvedAt: v.approvedAt || '',
       ip: seen[k]?.ip || '', version: seen[k]?.version || '', lastSeen: seen[k]?.lastSeen || '' }))
       .sort((x, y) => (y.lastSeen || y.approvedAt).localeCompare(x.lastSeen || x.approvedAt)),
   };
@@ -101,6 +101,7 @@ function setAdmin(code, on, selfKey) {
   if (key === selfKey && !on) throw new Error('cannot_unadmin_self');
   a[key].admin = !!on; write(DEVICES, a);
 }
+function setKids(code, on) { const a = read(DEVICES); const key = one(a, code); a[key].kids = !!on; write(DEVICES, a); }
 function rename(code, label) { const a = read(DEVICES); const key = one(a, code); a[key].label = String(label || '').slice(0, 60); write(DEVICES, a); }
 
-module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, codeOf, listAll, approve, deny, revoke, rename, setAdmin };
+module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, codeOf, listAll, approve, deny, revoke, rename, setAdmin, setKids, seen: () => seen };

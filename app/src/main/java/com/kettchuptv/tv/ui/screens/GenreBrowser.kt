@@ -57,7 +57,7 @@ fun GenreBrowser(repo: Repository, series: Boolean, onNavigate: (String) -> Unit
     LaunchedEffect(attempt) {
         error = false
         runCatching { repo.catalog.all { progress = it } }
-            .onSuccess { list -> all = list.filter { Catalog.isSeries(it) == series } }
+            .onSuccess { list -> all = list.filter { Catalog.isSeries(it) == series && (!com.kettchuptv.tv.data.AdminApi.isKids.value || Catalog.kidsOk(it)) } }
             .onFailure { error = true }
     }
 

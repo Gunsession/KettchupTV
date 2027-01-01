@@ -50,6 +50,7 @@ const stats = require('./stats');
 const social = require('./social');
 const presence = require('./presence');
 const party = require('./party');
+const extras = require('./extras');
 
 // Behind nginx the real client is in X-Forwarded-For.
 const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
@@ -131,18 +132,31 @@ function withWatching(l) {
 // --- admin API: only devices marked "admin": true in devices.json ------------
 async function admin(req, res, path, selfKey, device) {
   const json = (status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
-  if (path === '/admin/me') return json(200, { admin: !!device.admin });
+  if (path === '/admin/me') return json(200, { admin: !!device.admin, kids: !!device.kids });
   if (!device.admin) return json(403, { error: 'not_admin' });
   if (path === '/admin/devices' && req.method === 'GET') return json(200, { self: devices.codeOf(selfKey), ...withWatching(devices.listAll()) });
+  if (path === '/admin/dashboard' && req.method === 'GET') {
+    const all = devices.read(devices.DEVICES), seen = devices.seen(), u = extras.usage();
+    const month = Date.now() - 30 * 86_400_000;
+    const list = Object.entries(all).map(([k, d]) => {
+      const x = u.devices[k] || {}; const last = x.last || seen[k]?.lastSeen || d.approvedAt || '';
+      return { code: devices.codeOf(k), name: d.label || d.name || 'Device', plays: x.plays || 0, minutes: Math.round(x.minutes || 0), lastSeen: last, idle: !last || Date.parse(last) < month };
+    }).sort((a, b) => b.minutes - a.minutes);
+    const top = Object.entries(stats.titles()).map(([t, s]) => ({ titleKey: t, views: s.views, watching: s.watching, title: stats.labelOf(t) }))
+      .sort((a, b) => b.views - a.views).slice(0, 15);
+    return json(200, { devices: list, hoursUtc: u.hours, top, announcement: extras.announcement(), crashes: extras.crashes().slice(0, 20) });
+  }
   if (req.method !== 'POST') return json(405, { error: 'method' });
   let body = {};
   try { body = JSON.parse(await readBody(req) || '{}') || {}; } catch (_) {}
   const code = String(body.code || '');
+  if (path === '/admin/announce') return json(200, { ok: true, announcement: extras.setAnnouncement(body.text, devices.read(devices.DEVICES)[selfKey]?.label || 'Admin') });
   try {
     if (path === '/admin/approve') devices.approve(code, String(body.label || '').slice(0, 60));
     else if (path === '/admin/deny') devices.deny(code);
     else if (path === '/admin/revoke') devices.revoke(code, selfKey);
     else if (path === '/admin/rename') devices.rename(code, body.label);
+    else if (path === '/admin/kids') devices.setKids(code, body.kids === true || body.kids === 'true');
     else if (path === '/admin/admin') devices.setAdmin(code, body.admin === true || body.admin === 'true', selfKey);
     else return json(404, { error: 'not_found' });
   } catch (e) { return json(400, { error: e.message }); }
@@ -190,6 +204,7 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith('/social/')) {
       const json = (status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
       if (path === '/social/people') return json(200, social.people(deviceKey));
+      if (path === '/social/announcement') return json(200, extras.announcement() || {});
       if (path === '/social/invites') return json(200, presence.get(deviceKey) === 'offline' ? [] : social.mine(deviceKey));
       if (path === '/social/presence' && req.method === 'GET') return json(200, { status: presence.get(deviceKey) });
       if (req.method !== 'POST') return json(405, { error: 'method' });
@@ -197,6 +212,7 @@ const server = http.createServer(async (req, res) => {
       try { body = JSON.parse(await readBody(req) || '{}') || {}; } catch (_) {}
       try {
         if (path === '/social/invite') return json(200, { ok: true, sent: social.invite(deviceKey, body) });
+        if (path === '/social/crash') { const d = devices.read(devices.DEVICES)[deviceKey] || {}; extras.noteCrash(devices.codeOf(deviceKey), d.label || d.name, req.headers['x-app-version'], body.text); return json(200, { ok: true }); }
         if (path === '/social/presence') { presence.set(deviceKey, body.status); return json(200, { ok: true, status: body.status }); }
         if (path === '/social/dismiss') { social.dismiss(deviceKey, body.id); return json(200, { ok: true }); }
       } catch (e) { return json(400, { error: e.message }); }
@@ -213,6 +229,7 @@ const server = http.createServer(async (req, res) => {
       if (path.endsWith('/Video/Watching')) {
         const action = q.get('action') || '';
         const d = devices.read(devices.DEVICES)[deviceKey] || {};
+        extras.noteWatch(deviceKey, action);
         stats.record(deviceKey, action, q.get('title_key'), q.get('title'), { key: q.get('media_key'), url: q.get('url'), image: q.get('image'), sub: q.get('sub'),
           pos: q.get('resume'), dur: q.get('movie_duration'), who: d.label || d.name || 'Someone' });
         if (action === 'ping') return send(res, 200, 'application/json', '{"ok":true}');
