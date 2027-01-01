@@ -8,6 +8,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,6 +84,7 @@ class KettchupApp : Application() {
         )
         AdminApi.init(headers)
         com.kettchuptv.tv.data.Stats.init(headers)
+        com.kettchuptv.tv.data.Social.init(headers)
         if (BuildConfig.NO_LOGIN) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             while (true) { com.kettchuptv.tv.data.Stats.refresh(); kotlinx.coroutines.delay(60_000) }
         }
@@ -159,6 +167,7 @@ private fun AppNav(repo: Repository) {
     val playSaved: (String, String, String) -> Unit = { url, title, key -> nav.navigate(Routes.player(url, title, key)) }
     val signOut: () -> Unit = { scope.launch { repo.logout(); nav.navigate(Routes.LOGIN) { popUpTo(0) } } }
 
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
     NavHost(nav, startDestination = start) {
         composable(Routes.LOGIN) {
             LoginScreen(repo) { nav.navigate(Routes.HOME) { popUpTo(Routes.LOGIN) { inclusive = true } } }
@@ -187,8 +196,36 @@ private fun AppNav(repo: Repository) {
                 navArgument("key") { type = NavType.StringType; defaultValue = "" },
                 navArgument("start") { type = NavType.LongType; defaultValue = -1L },
             ),
-        ) { e -> PlayerScreen(e.arguments?.getString("url").orEmpty(), e.arguments?.getString("title").orEmpty(), e.arguments?.getString("key").orEmpty(), e.arguments?.getLong("start") ?: -1L, onBack = { nav.popBackStack() }) }
+        ) { e ->
+            // The player lives above the screens (so it can shrink to a mini player); this route just starts it.
+            val a = e.arguments
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                Playback.open(a?.getString("url").orEmpty(), a?.getString("title").orEmpty(), a?.getString("key").orEmpty(), a?.getLong("start") ?: -1L)
+                nav.popBackStack()
+            }
+        }
     }
+    Playback.session?.let { s ->
+        androidx.compose.runtime.key(s.id) {
+            val compact = com.kettchuptv.tv.ui.components.LocalCompact.current
+            PlayerScreen(s.url, s.title, s.key, s.startMs, mini = Playback.mini,
+                onMinimize = { Playback.mini = true }, onExpand = { Playback.mini = false }, onClose = { Playback.session = null },
+                modifier = if (!Playback.mini) androidx.compose.ui.Modifier.fillMaxSize()
+                else androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
+                    .navigationBarsPadding().padding(end = 12.dp, bottom = if (compact) 84.dp else 20.dp)
+                    .width(if (compact) 220.dp else 320.dp).aspectRatio(16f / 9f)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)))
+        }
+    }
+    }
+}
+
+/** What's playing, shown full screen or as the mini player over whatever screen is open. */
+object Playback {
+    data class Session(val url: String, val title: String, val key: String, val startMs: Long, val id: Long = System.nanoTime())
+    var session by androidx.compose.runtime.mutableStateOf<Session?>(null)
+    var mini by androidx.compose.runtime.mutableStateOf(false)
+    fun open(url: String, title: String, key: String, startMs: Long) { session = Session(url, title, key, startMs); mini = false }
 }
 
 /** A top-level destination wrapped in the rail / bottom bar. Switching tabs keeps one copy of each on the stack. */

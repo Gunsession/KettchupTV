@@ -36,6 +36,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.kettchuptv.tv.Routes
 import com.kettchuptv.tv.data.Library
+import kotlinx.coroutines.launch
 import com.kettchuptv.tv.data.WatchEntry
 import com.kettchuptv.tv.data.clockOf
 import com.kettchuptv.tv.ui.components.ProgressBar
@@ -74,6 +75,15 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
     var joining by remember { mutableStateOf<com.kettchuptv.tv.data.LiveViewer?>(null) }
     LaunchedEffect(Unit) { while (true) { com.kettchuptv.tv.data.Stats.refreshLive(); kotlinx.coroutines.delay(15_000) } }
     joining?.let { v -> JoinDialog(v, onDismiss = { joining = null }) { startMs -> joining = null; onNavigate(joinRoute(v, startMs)) } }
+    // Watch-together invites: the newest one pops up; Not now drops it.
+    val invites by com.kettchuptv.tv.data.Social.invites.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(Unit) { while (true) { com.kettchuptv.tv.data.Social.refreshInvites(); kotlinx.coroutines.delay(15_000) } }
+    if (joining == null) invites.firstOrNull()?.let { inv ->
+        val v = inv.asViewer()
+        val drop = { scope.launch { com.kettchuptv.tv.data.Social.dismiss(inv.id) } }
+        JoinDialog(v, intro = "${inv.from} invited you to watch together", onDismiss = { drop() }) { startMs -> drop(); onNavigate(joinRoute(v, startMs)) }
+    }
     LaunchedEffect(attempt) {
         error = null
         val rows = runCatching { repo.homeRows() }.getOrDefault(emptyList())
@@ -272,18 +282,19 @@ private fun LiveRow(viewers: List<com.kettchuptv.tv.data.LiveViewer>, onPick: (c
 }
 
 @Composable
-private fun JoinDialog(v: com.kettchuptv.tv.data.LiveViewer, onDismiss: () -> Unit, onStart: (Long) -> Unit) {
+private fun JoinDialog(v: com.kettchuptv.tv.data.LiveViewer, intro: String? = null, onDismiss: () -> Unit, onStart: (Long) -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
             Modifier.widthIn(max = 460.dp).background(K.Surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            intro?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = K.Mustard) }
             Text(v.title, style = MaterialTheme.typography.headlineSmall, color = K.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${v.who} is watching${if (v.sub.isBlank()) "" else " " + v.sub}, ${clockOf(v.nowMs)} in.",
                 style = MaterialTheme.typography.bodyMedium, color = K.TextSoft)
             PrimaryButton("Watch with ${v.who.take(18)} · ${clockOf(v.nowMs)}", { onStart(v.nowMs) }, Modifier.fillMaxWidth())
             SecondaryButton("Start from the beginning", { onStart(0) }, Modifier.fillMaxWidth())
-            SecondaryButton("Cancel", onDismiss, Modifier.fillMaxWidth())
+            SecondaryButton(if (intro != null) "Not now" else "Cancel", onDismiss, Modifier.fillMaxWidth())
         }
     }
 }

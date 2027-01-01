@@ -70,6 +70,11 @@ import com.kettchuptv.tv.data.Stats
 import com.kettchuptv.tv.ui.Pip
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -85,7 +90,9 @@ private enum class Fit(val label: String, val mode: Int) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, onBack: () -> Unit) {
+fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mini: Boolean = false,
+                 onMinimize: () -> Unit = {}, onExpand: () -> Unit = {}, onClose: () -> Unit = {}, modifier: Modifier = Modifier.fillMaxSize()) {
+    val onBack = onMinimize
     if (url.isBlank()) { CenterMessage("No stream for this item."); return }
     val context = LocalContext.current
     val player = remember {
@@ -143,13 +150,19 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, on
             delay(1_000)
         }
     }
+    var inviting by remember { mutableStateOf(false) }
+    if (inviting) com.kettchuptv.tv.ui.components.InviteDialog({
+        com.kettchuptv.tv.data.LiveViewer(titleKey = titleKey, title = statTitle, key = key, url = url, image = entry?.image.orEmpty(),
+            sub = entry?.subtitle.orEmpty(), pos = player.currentPosition / 1000, dur = player.duration.coerceAtLeast(0) / 1000)
+    }, onDismiss = { inviting = false })
     val sleepSteps = listOf(0, 15, 30, 45, 60, 90)
     var sleepStep by remember { mutableStateOf(0) }
     val activity = context as? Activity
     val inPip by Pip.active.collectAsState()
-    DisposableEffect(activity) {
-        Pip.playerOpen = true
-        activity?.let { Pip.setAuto(it, true) }
+    // Android PiP only from full screen; the mini player stays inside the app.
+    DisposableEffect(activity, mini) {
+        Pip.playerOpen = !mini
+        activity?.let { Pip.setAuto(it, !mini) }
         onDispose { Pip.playerOpen = false; activity?.let { Pip.setAuto(it, false) } }
     }
     // Stopped = app fully in the background or the PiP window was closed: pause, don't play unseen.
@@ -159,17 +172,8 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, on
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
-    DisposableEffect(Unit) {
-        val window = activity?.window
-        val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars?.hide(WindowInsetsCompat.Type.systemBars())
-        // Let the picture use the area beside the camera cut-out.
-        val oldCutout = if (Build.VERSION.SDK_INT >= 28) window?.attributes?.layoutInDisplayCutoutMode else null
-        if (Build.VERSION.SDK_INT >= 28) window?.let { w ->
-            w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
-        }
+    // Leaving the player for good: save, tell the gateway, free the decoder.
+    DisposableEffect(player) {
         onDispose {
             saveProgress()
             if (titleKey.isNotEmpty() && mediaId.isNotEmpty()) {
@@ -178,11 +182,28 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, on
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { Stats.report("stop", mediaId, titleKey, statTitle, pos, dur) }
             }
             player.release()
+        }
+    }
+    // Full screen only: landscape, no system bars, use the cut-out area. The mini player leaves the app as it is.
+    DisposableEffect(mini) {
+        if (mini) return@DisposableEffect onDispose { }
+        val window = activity?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        val oldCutout = if (Build.VERSION.SDK_INT >= 28) window?.attributes?.layoutInDisplayCutoutMode else null
+        if (Build.VERSION.SDK_INT >= 28) window?.let { w ->
+            w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        }
+        onDispose {
             bars?.show(WindowInsetsCompat.Type.systemBars())
             if (Build.VERSION.SDK_INT >= 28 && oldCutout != null) window?.let { w -> w.attributes = w.attributes.apply { layoutInDisplayCutoutMode = oldCutout } }
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
+    // Back (or the arrow) shrinks the video into the mini player instead of stopping it.
+    androidx.activity.compose.BackHandler(enabled = !mini) { onMinimize() }
     // The back bar shows and hides together with the playback controls.
     var controlsVisible by remember { mutableStateOf(true) }
     var fit by remember { mutableStateOf(Fit.Fit) }
@@ -200,7 +221,7 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, on
     }
     // Follow the phone's own volume buttons and the TV remote.
     LaunchedEffect(Unit) { while (true) { delay(500); vol = audio.getStreamVolume(AudioManager.STREAM_MUSIC) } }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(modifier.background(Color.Black)) {
         AndroidView(
             factory = { ctx ->
                 PlayerView(ctx).apply {
@@ -223,12 +244,25 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, on
             update = {
                 it.resizeMode = fit.mode
                 // The PiP window is too small for controls; Android draws its own play/close buttons.
-                it.useController = !inPip
-                if (inPip) it.hideController()
+                it.useController = !inPip && !mini
+                if (inPip || mini) it.hideController()
             },
             modifier = Modifier.fillMaxSize(),
         )
-        AnimatedVisibility(controlsVisible && !inPip, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
+        if (mini && !inPip) {
+            // Tap to go back to full screen; play/pause and close in the corners.
+            Box(Modifier.fillMaxSize().clickable { onExpand() })
+            var playing by remember { mutableStateOf(player.isPlaying) }
+            LaunchedEffect(player) { while (true) { playing = player.isPlaying; delay(400) } }
+            Pressable({ if (player.isPlaying) player.pause() else player.play() }, Modifier.align(Alignment.BottomStart).padding(6.dp).size(36.dp),
+                shape = CircleShape, color = Color.Black.copy(alpha = .55f)) {
+                Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, contentDescription = if (playing) "Pause" else "Play", tint = Color.White)
+            }
+            Pressable(onClose, Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp), shape = CircleShape, color = Color.Black.copy(alpha = .55f)) {
+                Icon(Icons.Filled.Close, contentDescription = "Close player", tint = Color.White)
+            }
+        }
+        AnimatedVisibility(controlsVisible && !inPip && !mini, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
             Row(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .75f), Color.Transparent)))
@@ -254,6 +288,9 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, on
                 }
                 Pressable({ setVol(vol + 1) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume up", tint = Color.White)
+                }
+                if (key.isNotBlank()) Pressable({ inviting = true }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
+                    Icon(Icons.Filled.GroupAdd, contentDescription = "Watch together", tint = Color.White)
                 }
                 Pressable({
                     sleepStep = (sleepStep + 1) % sleepSteps.size

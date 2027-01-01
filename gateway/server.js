@@ -47,6 +47,7 @@ if (!EMAIL || !PASSWORD || !API_TOKEN) {
 
 const devices = require('./devices');
 const stats = require('./stats');
+const social = require('./social');
 
 // Behind nginx the real client is in X-Forwarded-For.
 const clientIp = (req) => (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
@@ -160,7 +161,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     const deviceKey = String(req.headers['x-device-key'] || '').toLowerCase();
-    if ((DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/') || path.startsWith('/stats/'))) || path.startsWith('/admin/')) {
+    if ((DEVICE_CHECK && (path.startsWith('/stb/') || path.startsWith('/mobile/') || path.startsWith('/stats/'))) || path.startsWith('/admin/') || path.startsWith('/social/')) {
       const v = devices.check(deviceKey, String(req.headers['x-device-name'] || '').slice(0, 80), clientIp(req),
         String(req.headers['x-app-version'] || '').slice(0, 20));
       if (!v.ok) {
@@ -170,6 +171,19 @@ const server = http.createServer(async (req, res) => {
       if (path.startsWith('/admin/')) return admin(req, res, path, deviceKey, v.device);
     }
 
+    if (path.startsWith('/social/')) {
+      const json = (status, obj) => send(res, status, 'application/json', JSON.stringify(obj));
+      if (path === '/social/people') return json(200, social.people(deviceKey));
+      if (path === '/social/invites') return json(200, social.mine(deviceKey));
+      if (req.method !== 'POST') return json(405, { error: 'method' });
+      let body = {};
+      try { body = JSON.parse(await readBody(req) || '{}'); } catch (_) {}
+      try {
+        if (path === '/social/invite') return json(200, { ok: true, sent: social.invite(deviceKey, body) });
+        if (path === '/social/dismiss') { social.dismiss(deviceKey, body.id); return json(200, { ok: true }); }
+      } catch (e) { return json(400, { error: e.message }); }
+      return json(404, { error: 'not_found' });
+    }
     if (path === '/stats/titles') return send(res, 200, 'application/json', JSON.stringify(stats.titles()));
     if (path === '/stats/live') return send(res, 200, 'application/json', JSON.stringify(stats.live(deviceKey, devices.codeOf)));
 
