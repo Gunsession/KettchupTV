@@ -59,6 +59,18 @@ object Library {
 
     // --- My List -------------------------------------------------------------
 
+    /** Cover art this device has shown, for the loading screen. */
+    private val posterSet = LinkedHashSet<String>()
+    fun posters(): List<String> {
+        if (posterSet.isEmpty() && ::prefs.isInitialized) posterSet += prefs.getStringSet("posters", emptySet()).orEmpty()
+        return posterSet.toList() + _watching.value.mapNotNull { it.image } + _myList.value.mapNotNull { it.image }
+    }
+    fun notePoster(url: String?) {
+        if (url.isNullOrBlank() || !::prefs.isInitialized || !posterSet.add(url)) return
+        if (posterSet.size > 60) posterSet.remove(posterSet.first())
+        if (posterSet.size % 10 == 0) prefs.edit().putStringSet("posters", posterSet.toSet()).apply()
+    }
+
     fun inList(id: String) = _myList.value.any { it.id == id }
 
     fun toggle(t: SavedTitle) {

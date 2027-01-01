@@ -101,11 +101,12 @@ object Routes {
     const val MY_LIST = "mylist"
     const val SERIES = "series/{id}"
     const val MOVIE = "movie/{id}"
-    const val PLAYER = "player?url={url}&title={title}&key={key}"
+    const val PLAYER = "player?url={url}&title={title}&key={key}&start={start}"
     fun movie(id: String) = "movie/${Uri.encode(id)}"
     fun series(id: String) = "series/${Uri.encode(id)}"
-    fun player(url: String, title: String, key: String = "") =
-        "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}&key=${Uri.encode(key)}"
+    /** [startMs] -1 = resume where this device left off. */
+    fun player(url: String, title: String, key: String = "", startMs: Long = -1) =
+        "player?url=${Uri.encode(url)}&title=${Uri.encode(title)}&key=${Uri.encode(key)}&start=$startMs"
 }
 
 class MainActivity : ComponentActivity() {
@@ -184,8 +185,9 @@ private fun AppNav(repo: Repository) {
                 navArgument("url") { type = NavType.StringType; defaultValue = "" },
                 navArgument("title") { type = NavType.StringType; defaultValue = "" },
                 navArgument("key") { type = NavType.StringType; defaultValue = "" },
+                navArgument("start") { type = NavType.LongType; defaultValue = -1L },
             ),
-        ) { e -> PlayerScreen(e.arguments?.getString("url").orEmpty(), e.arguments?.getString("title").orEmpty(), e.arguments?.getString("key").orEmpty(), onBack = { nav.popBackStack() }) }
+        ) { e -> PlayerScreen(e.arguments?.getString("url").orEmpty(), e.arguments?.getString("title").orEmpty(), e.arguments?.getString("key").orEmpty(), e.arguments?.getLong("start") ?: -1L, onBack = { nav.popBackStack() }) }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.kettchuptv.tv.ui.screens
 
+import com.kettchuptv.tv.ui.components.LoadingScreen
+
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +36,9 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.kettchuptv.tv.Routes
 import com.kettchuptv.tv.data.Library
+import com.kettchuptv.tv.data.WatchEntry
+import com.kettchuptv.tv.data.clockOf
+import com.kettchuptv.tv.ui.components.ProgressBar
 import androidx.compose.runtime.collectAsState
 import com.kettchuptv.tv.data.Repository
 import com.kettchuptv.tv.data.model.Channel
@@ -64,6 +69,11 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
     var error by remember { mutableStateOf<String?>(null) }
 
     var attempt by remember { mutableStateOf(0) }
+    val live by com.kettchuptv.tv.data.Stats.live.collectAsState()
+    val others = live.filter { !it.self }
+    var joining by remember { mutableStateOf<com.kettchuptv.tv.data.LiveViewer?>(null) }
+    LaunchedEffect(Unit) { while (true) { com.kettchuptv.tv.data.Stats.refreshLive(); kotlinx.coroutines.delay(15_000) } }
+    joining?.let { v -> JoinDialog(v, onDismiss = { joining = null }) { startMs -> joining = null; onNavigate(joinRoute(v, startMs)) } }
     LaunchedEffect(attempt) {
         error = null
         val rows = runCatching { repo.homeRows() }.getOrDefault(emptyList())
@@ -81,7 +91,7 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
     val g = gutter
     when {
         error != null -> CenterMessage(error!!)
-        d == null -> CenterMessage("Loading…")
+        d == null -> LoadingScreen()
         else -> LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp),
@@ -92,6 +102,7 @@ fun HomeScreen(repo: Repository, onNavigate: (String) -> Unit, onSignOut: () -> 
                 if (d.channels.isEmpty() && featured != null) FeaturedHero(featured, onOpen = { onNavigate(titleRoute(featured)) }, onSignOut = onSignOut)
                 else Hero(d.channels.firstOrNull(), onWatch = { onNavigate(Routes.LIVE) }, onSignOut = onSignOut)
             }
+            if (others.isNotEmpty()) item { LiveRow(others) { joining = it } }
             if (watching.isNotEmpty()) item { ContinueWatchingRow(watching, onNavigate) }
             if (saved.isNotEmpty()) item { MyListRow(saved, onNavigate) }
             if (d.channels.isEmpty() && d.rows.isEmpty()) item { CenterMessage("Nothing in your packages yet.") }
@@ -160,6 +171,7 @@ fun MovieCard(m: Movie, modifier: Modifier = Modifier, width: Dp = if (LocalComp
         Column {
             Box(Modifier.fillMaxWidth().height(width * 0.56f)) {
                 Artwork(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize())
+                androidx.compose.runtime.LaunchedEffect(m.id) { Library.notePoster(m.backdropUrl ?: m.posterUrl) }
                 val all by com.kettchuptv.tv.data.Stats.titles.collectAsState()
                 val st = all[if (com.kettchuptv.tv.data.Catalog.isSeries(m)) "series:${m.id}" else "movie:${m.id}"]
                 if (st != null && st.watching > 0) ViewBadge("${st.watching} watching", live = true, Modifier.align(Alignment.TopStart).padding(6.dp))
@@ -219,6 +231,59 @@ private fun FeaturedHero(m: Movie, onOpen: () -> Unit, onSignOut: () -> Unit) {
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
             }
             PrimaryButton("More info", onOpen)
+        }
+    }
+}
+
+/** Start the same stream as [v] on this device, at [startMs]. */
+private fun joinRoute(v: com.kettchuptv.tv.data.LiveViewer, startMs: Long): String {
+    val titleId = v.titleKey.substringAfter(':')
+    val key = v.key.ifBlank { (if (v.isSeries) "episode:" else "movie:") + titleId }
+    Library.started(WatchEntry(key, titleId, isSeries = v.isSeries, title = v.title, subtitle = v.sub.ifBlank { null },
+        image = v.image.ifBlank { null }, episodeId = if (key.startsWith("episode:")) key.substringAfter(':') else null))
+    return Routes.player(v.url, if (v.sub.isBlank()) v.title else "${v.title} · ${v.sub}", key, startMs)
+}
+
+@Composable
+private fun LiveRow(viewers: List<com.kettchuptv.tv.data.LiveViewer>, onPick: (com.kettchuptv.tv.data.LiveViewer) -> Unit) {
+    val g = gutter
+    val w = if (LocalCompact.current) 200.dp else 240.dp
+    Column(Modifier.padding(start = g)) {
+        SectionTitle("Watching now")
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = g)) {
+            items(viewers) { v ->
+                FocusTile({ onPick(v) }, Modifier.width(w)) {
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(w * 0.56f)) {
+                            Artwork(v.image.ifBlank { null }, v.title, Modifier.fillMaxSize())
+                            ViewBadge(v.who, live = true, Modifier.align(Alignment.TopStart).padding(6.dp))
+                            if (v.dur > 0) ProgressBar(v.nowMs / (v.dur * 1000f), Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp))
+                        }
+                        Column(Modifier.padding(12.dp)) {
+                            Text(v.title, style = MaterialTheme.typography.titleMedium, color = K.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(listOf(v.sub, clockOf(v.nowMs) + " in").filter(String::isNotBlank).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = K.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JoinDialog(v: com.kettchuptv.tv.data.LiveViewer, onDismiss: () -> Unit, onStart: (Long) -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.widthIn(max = 460.dp).background(K.Surface, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(v.title, style = MaterialTheme.typography.headlineSmall, color = K.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text("${v.who} is watching${if (v.sub.isBlank()) "" else " " + v.sub}, ${clockOf(v.nowMs)} in.",
+                style = MaterialTheme.typography.bodyMedium, color = K.TextSoft)
+            PrimaryButton("Watch with ${v.who.take(18)} · ${clockOf(v.nowMs)}", { onStart(v.nowMs) }, Modifier.fillMaxWidth())
+            SecondaryButton("Start from the beginning", { onStart(0) }, Modifier.fillMaxWidth())
+            SecondaryButton("Cancel", onDismiss, Modifier.fillMaxWidth())
         }
     }
 }

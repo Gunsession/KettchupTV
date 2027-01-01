@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +33,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.kettchuptv.tv.ui.theme.K
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -157,3 +161,11 @@ fun parseEpgTime(raw: String): Long? {
 
 fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(ms)
 fun dayAndTime(ms: Long): String = SimpleDateFormat("EEE d MMM · HH:mm", Locale.getDefault()).format(ms)
+
+/** The one back control: an arrow in the top-left corner. */
+@Composable
+fun BackArrow(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Pressable(onBack, modifier.statusBarsPadding().padding(12.dp).size(48.dp), shape = androidx.compose.foundation.shape.CircleShape, color = Color.Black.copy(alpha = .45f)) {
+        androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+    }
+}

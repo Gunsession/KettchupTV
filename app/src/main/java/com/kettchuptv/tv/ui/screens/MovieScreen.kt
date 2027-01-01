@@ -1,5 +1,10 @@
 package com.kettchuptv.tv.ui.screens
 
+import com.kettchuptv.tv.ui.components.LoadingScreen
+
+import androidx.compose.ui.zIndex
+import com.kettchuptv.tv.ui.components.BackArrow
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,10 +70,11 @@ fun MovieScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play) 
 
     val compact = LocalCompact.current
     Box(Modifier.fillMaxSize().background(K.Ground)) {
+        BackArrow(onBack, Modifier.align(Alignment.TopStart).zIndex(2f))
         val m = movie
         when {
             error != null -> CenterMessage(error!!)
-            m == null -> CenterMessage("Loading…")
+            m == null -> LoadingScreen()
             else -> {
                 val image = m.backdropUrl ?: m.posterUrl
                 val key = Library.movieKey(m.id)
@@ -121,7 +127,6 @@ fun MovieScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play) 
                             SecondaryButton(if (inList) "\u2713 In My List" else "+ My List", {
                                 Library.toggle(SavedTitle(m.id, m.title, image, isSeries = false))
                             })
-                            SecondaryButton("Back", onBack)
                         }
                     }
                 }

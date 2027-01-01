@@ -1,5 +1,10 @@
 package com.kettchuptv.tv.ui.screens
 
+import com.kettchuptv.tv.ui.components.LoadingScreen
+
+import androidx.compose.ui.zIndex
+import com.kettchuptv.tv.ui.components.BackArrow
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,13 +113,13 @@ fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play)
     }
 
     Box(Modifier.fillMaxSize().background(K.Ground).systemBarsPadding()) {
+        BackArrow(onBack, Modifier.align(Alignment.TopStart).zIndex(2f))
         val s = series
         when {
             error != null -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(error!!, color = K.TextSoft, style = MaterialTheme.typography.bodyLarge)
-                SecondaryButton("Back", onBack, Modifier.padding(top = 16.dp))
             }
-            s == null -> CenterMessage("Loading…")
+            s == null -> LoadingScreen()
             else -> {
                 val seasons = s.seasons.orEmpty()
                 val episodes = seasons.getOrNull(season)?.episodes.orEmpty()
@@ -160,7 +165,6 @@ fun SeriesScreen(repo: Repository, id: String, onBack: () -> Unit, onPlay: Play)
                                 SecondaryButton(if (inList) "\u2713 In My List" else "+ My List", {
                                     Library.toggle(SavedTitle(s.id, s.title, image, isSeries = true))
                                 })
-                                SecondaryButton("Back", onBack)
                             }
                         }
                     }

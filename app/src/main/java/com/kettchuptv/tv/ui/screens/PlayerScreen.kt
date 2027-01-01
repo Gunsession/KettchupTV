@@ -69,6 +69,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import com.kettchuptv.tv.data.Stats
 import com.kettchuptv.tv.ui.Pip
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -84,7 +85,7 @@ private enum class Fit(val label: String, val mode: Int) {
 
 @OptIn(UnstableApi::class)
 @Composable
-fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
+fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, onBack: () -> Unit) {
     if (url.isBlank()) { CenterMessage("No stream for this item."); return }
     val context = LocalContext.current
     val player = remember {
@@ -97,7 +98,8 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
                     .build()
             )
             // Pick up where this title was left.
-            Library.resumeAt(key).takeIf { it > 0 }?.let { seekTo(it) }
+            // Or where someone else is (joining them), or the very start.
+            if (startMs >= 0) seekTo(startMs) else Library.resumeAt(key).takeIf { it > 0 }?.let { seekTo(it) }
             playWhenReady = true
             prepare()
         }
@@ -114,8 +116,12 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(titleKey) {
         if (titleKey.isEmpty() || mediaId.isEmpty()) return@LaunchedEffect
-        Stats.report("play", mediaId, titleKey, statTitle)
-        while (true) { delay(60_000); if (player.isPlaying) Stats.report("ping", mediaId, titleKey, statTitle) }
+        fun send(action: String) = scope.launch {
+            Stats.report(action, mediaId, titleKey, statTitle, player.currentPosition, player.duration.coerceAtLeast(0), key, url, entry?.image, entry?.subtitle)
+        }
+        delay(3_000)  // let a join's seek settle so the first report has the right spot
+        send("play")
+        while (true) { delay(30_000); if (player.isPlaying) send("ping") }
     }
     // Save every 10 s while open and whenever playback pauses.
     LaunchedEffect(player) { while (true) { delay(10_000); saveProgress() } }
@@ -126,6 +132,19 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
         player.addListener(l)
         onDispose { player.removeListener(l) }
     }
+    // Sleep timer: pauses playback when it runs out.
+    var sleepAt by remember { mutableStateOf<Long?>(null) }
+    var sleepLeft by remember { mutableStateOf(0L) }
+    LaunchedEffect(sleepAt) {
+        val end = sleepAt ?: return@LaunchedEffect
+        while (true) {
+            sleepLeft = end - System.currentTimeMillis()
+            if (sleepLeft <= 0) { saveProgress(); player.pause(); sleepAt = null; break }
+            delay(1_000)
+        }
+    }
+    val sleepSteps = listOf(0, 15, 30, 45, 60, 90)
+    var sleepStep by remember { mutableStateOf(0) }
     val activity = context as? Activity
     val inPip by Pip.active.collectAsState()
     DisposableEffect(activity) {
@@ -235,6 +254,20 @@ fun PlayerScreen(url: String, title: String, key: String, onBack: () -> Unit) {
                 }
                 Pressable({ setVol(vol + 1) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume up", tint = Color.White)
+                }
+                Pressable({
+                    sleepStep = (sleepStep + 1) % sleepSteps.size
+                    val m = sleepSteps[sleepStep]
+                    sleepAt = if (m == 0) null else System.currentTimeMillis() + m * 60_000L
+                    view?.showController()
+                }, shape = CircleShape, color = if (sleepAt != null) K.Accent.copy(alpha = .35f) else Color.Black.copy(alpha = .35f)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Snooze, contentDescription = "Sleep timer", tint = Color.White, modifier = Modifier.size(20.dp))
+                        if (sleepAt != null) {
+                            Spacer(Modifier.width(6.dp))
+                            Text("${(sleepLeft / 60_000) + 1}m", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        }
+                    }
                 }
                 if (activity != null && Pip.supported(activity)) {
                     Pressable({ Pip.enter(activity) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {

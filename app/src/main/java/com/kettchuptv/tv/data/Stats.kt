@@ -13,6 +13,16 @@ import java.util.concurrent.TimeUnit
 
 data class TitleStats(val views: Int = 0, val watching: Int = 0)
 
+/** Someone watching right now. [pos] is seconds, [ageSec] how long ago they reported it. */
+data class LiveViewer(
+    val code: String = "", val self: Boolean = false, val titleKey: String = "", val title: String = "", val key: String = "",
+    val url: String = "", val image: String = "", val sub: String = "", val who: String = "", val pos: Long = 0, val dur: Long = 0, val ageSec: Long = 0,
+) {
+    /** Where they are now, assuming they kept playing. */
+    val nowMs: Long get() = ((pos + ageSec) * 1000).let { if (dur > 0) it.coerceAtMost(dur * 1000) else it }
+    val isSeries: Boolean get() = titleKey.startsWith("series:")
+}
+
 /**
  * Views and "watching now" across everyone using the gateway. The player reports
  * play / ping / stop (Nova gets play and stop, as with the original app); screens read [titles].
@@ -26,6 +36,19 @@ object Stats {
     private val type = object : TypeToken<Map<String, TitleStats>>() {}.type
 
     fun init(h: Map<String, String>) { headers = h }
+
+    private val _live = MutableStateFlow<List<LiveViewer>>(emptyList())
+    val live: StateFlow<List<LiveViewer>> = _live
+    private val liveType = object : TypeToken<List<LiveViewer>>() {}.type
+
+    suspend fun refreshLive() = withContext(Dispatchers.IO) {
+        val root = ServerConfig.root.ifEmpty { return@withContext }
+        runCatching {
+            http.newCall(request(root + "stats/live")).execute().use { r ->
+                if (r.isSuccessful) _live.value = gson.fromJson<List<LiveViewer>>(r.body!!.string(), liveType).filter { it.url.isNotBlank() }
+            }
+        }
+    }
 
     fun movieKey(id: String) = "movie:$id"
     fun seriesKey(id: String) = "series:$id"
@@ -42,7 +65,8 @@ object Stats {
     }
 
     /** [action] is play, ping or stop; [mediaId] is the movie or episode id Nova knows. */
-    suspend fun report(action: String, mediaId: String, titleKey: String, title: String, positionMs: Long = 0, durationMs: Long = 0) =
+    suspend fun report(action: String, mediaId: String, titleKey: String, title: String, positionMs: Long = 0, durationMs: Long = 0,
+               mediaKey: String = "", streamUrl: String = "", image: String? = null, sub: String? = null) =
         withContext(Dispatchers.IO) {
             val root = ServerConfig.root.ifEmpty { return@withContext }
             val url = (root + "stb/v2/Video/Watching").toHttpUrlOrNull()?.newBuilder()
@@ -51,10 +75,13 @@ object Stats {
                 ?.addQueryParameter("title_key", titleKey)
                 ?.addQueryParameter("title", title)
                 ?.apply {
-                    if (action == "stop") {
-                        addQueryParameter("resume", (positionMs / 1000).toString())
-                        addQueryParameter("movie_duration", (durationMs / 1000).toString())
-                    }
+                    // Position goes with every report so others can join; the gateway sends Nova only what it had before.
+                    addQueryParameter("resume", (positionMs / 1000).toString())
+                    addQueryParameter("movie_duration", (durationMs / 1000).toString())
+                    if (mediaKey.isNotBlank()) addQueryParameter("media_key", mediaKey)
+                    if (streamUrl.isNotBlank()) addQueryParameter("url", streamUrl)
+                    image?.takeIf { it.isNotBlank() }?.let { addQueryParameter("image", it) }
+                    sub?.takeIf { it.isNotBlank() }?.let { addQueryParameter("sub", it) }
                 }?.build() ?: return@withContext
             runCatching { http.newCall(request(url.toString())).execute().close() }
         }

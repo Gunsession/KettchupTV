@@ -1,5 +1,7 @@
 package com.kettchuptv.tv.ui.screens
 
+import com.kettchuptv.tv.ui.components.LoadingScreen
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,7 +63,7 @@ fun GenreBrowser(repo: Repository, series: Boolean, onNavigate: (String) -> Unit
     val list = all
     if (list == null) {
         if (error) CenterMessage("Couldn't load $title. Check the connection and try again.")
-        else CenterMessage("Loading ${title.lowercase()}\u2026 ${(progress * 100).toInt()}%")
+        else LoadingScreen("Loading ${title.lowercase()}\u2026 ${(progress * 100).toInt()}%")
         if (error) LaunchedEffect(Unit) { kotlinx.coroutines.delay(5000); attempt++ }
         return
     }

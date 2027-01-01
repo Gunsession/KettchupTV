@@ -23,7 +23,7 @@ setInterval(() => {
 const watching = new Map();  // title -> Map(deviceKey -> { ts, title })
 const lastView = new Map();  // deviceKey|title -> ts
 
-function record(deviceKey, action, title, label) {
+function record(deviceKey, action, title, label, extra = {}) {
   if (!deviceKey || !KEY_RE.test(title || '')) return;
   label = String(label || '').slice(0, 120);
   const now = Date.now();
@@ -35,7 +35,7 @@ function record(deviceKey, action, title, label) {
   // A device watches one thing at a time.
   for (const [t, m] of watching) if (t !== title) m.delete(deviceKey);
   if (!watching.has(title)) watching.set(title, new Map());
-  watching.get(title).set(deviceKey, { ts: now, title: label });
+  watching.get(title).set(deviceKey, { ts: now, title: label, ...clean(extra) });
   if (action === 'play') {
     const k = deviceKey + '|' + title;
     if (now - (lastView.get(k) || 0) > REVIEW_MS) {
@@ -48,6 +48,26 @@ function record(deviceKey, action, title, label) {
     }
     lastView.set(k, now);
   }
+}
+
+// Enough for someone else to join: the stream, where it is and who is watching.
+function clean(e) {
+  const str = (v, n) => String(v || '').slice(0, n);
+  const num = (v) => Math.max(0, Math.min(1e9, parseInt(v, 10) || 0));
+  const url = str(e.url, 1000);
+  return { key: /^(movie|episode):[A-Za-z0-9_-]{1,40}$/.test(e.key || '') ? e.key : '', url: /^https?:\/\//.test(url) ? url : '',
+    image: /^https?:\/\//.test(e.image || '') ? str(e.image, 500) : '', sub: str(e.sub, 120), pos: num(e.pos), dur: num(e.dur), who: str(e.who, 60) };
+}
+
+/** Everyone watching right now, newest first. pos is seconds at ts. */
+function live(selfKey, codeOf) {
+  const now = Date.now(); const out = [];
+  for (const [t, m] of watching) for (const [k, v] of m) {
+    if (now - v.ts > LIVE_MS) continue;
+    out.push({ code: codeOf(k), self: k === selfKey, titleKey: t, title: v.title, key: v.key, url: v.url, image: v.image, sub: v.sub,
+      who: v.who, pos: v.pos, dur: v.dur, ageSec: Math.round((now - v.ts) / 1000) });
+  }
+  return out.sort((a, b) => a.ageSec - b.ageSec);
 }
 
 function liveCount(title) {
@@ -79,4 +99,4 @@ function nowWatching(deviceKey) {
   return '';
 }
 
-module.exports = { record, titles, nowWatching };
+module.exports = { record, titles, nowWatching, live };

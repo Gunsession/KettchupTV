@@ -171,6 +171,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (path === '/stats/titles') return send(res, 200, 'application/json', JSON.stringify(stats.titles()));
+    if (path === '/stats/live') return send(res, 200, 'application/json', JSON.stringify(stats.live(deviceKey, devices.codeOf)));
 
     // --- stb (content) endpoints: GET with creds in the query string ---------
     if (path.startsWith('/stb/')) {
@@ -179,9 +180,12 @@ const server = http.createServer(async (req, res) => {
       // "ping" (still watching) stays here.
       if (path.endsWith('/Video/Watching')) {
         const action = q.get('action') || '';
-        stats.record(deviceKey, action, q.get('title_key'), q.get('title'));
+        const d = devices.read(devices.DEVICES)[deviceKey] || {};
+        stats.record(deviceKey, action, q.get('title_key'), q.get('title'), { key: q.get('media_key'), url: q.get('url'), image: q.get('image'), sub: q.get('sub'),
+          pos: q.get('resume'), dur: q.get('movie_duration'), who: d.label || d.name || 'Someone' });
         if (action === 'ping') return send(res, 200, 'application/json', '{"ok":true}');
-        q.delete('title_key'); q.delete('title');
+        for (const p of ['title_key', 'title', 'media_key', 'url', 'image', 'sub']) q.delete(p);
+        if (action !== 'stop') { q.delete('resume'); q.delete('movie_duration'); }
       }
       q.set('device_id', DEVICE_ID);
       q.set('username', EMAIL);
