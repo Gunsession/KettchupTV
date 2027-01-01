@@ -4,12 +4,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,7 +28,21 @@ import com.kettchuptv.tv.ui.theme.K
 
 /** Continue Watching and My List for this device. */
 @Composable
-fun MyListScreen(onNavigate: (String) -> Unit) {
+fun MyListScreen(onNavigate: (String) -> Unit, startOnDownloads: Boolean = false) {
+    // My List and Downloads share this tab: a switch at the top picks which.
+    var downloads by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(startOnDownloads) }
+    val offline by com.kettchuptv.tv.offline.Downloads.items.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = gutter, end = gutter, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.kettchuptv.tv.ui.components.Chip("My List", !downloads) { downloads = false }
+            com.kettchuptv.tv.ui.components.Chip(if (offline.isEmpty()) "Downloads" else "Downloads (${offline.size})", downloads) { downloads = true }
+        }
+        Box(Modifier.weight(1f)) { if (downloads) DownloadsScreen(onNavigate) else SavedAndWatching(onNavigate) }
+    }
+}
+
+@Composable
+private fun SavedAndWatching(onNavigate: (String) -> Unit) {
     val watching by Library.watching.collectAsState()
     val saved by Library.myList.collectAsState()
     if (watching.isEmpty() && saved.isEmpty()) {
@@ -35,7 +54,7 @@ fun MyListScreen(onNavigate: (String) -> Unit) {
     val w = if (compact) 150.dp else 200.dp
     LazyVerticalGrid(
         columns = GridCells.Adaptive(w),
-        contentPadding = PaddingValues(start = g, end = g, top = 24.dp, bottom = 32.dp),
+        contentPadding = PaddingValues(start = g, end = g, top = 16.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

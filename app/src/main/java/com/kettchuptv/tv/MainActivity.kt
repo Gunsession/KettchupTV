@@ -201,7 +201,7 @@ private fun AppNav(repo: Repository) {
         tab(Tab.Movies, nav, signOut) { GenreBrowser(repo, series = false, onNavigate = { nav.navigate(it) }) }
         tab(Tab.Series, nav, signOut) { GenreBrowser(repo, series = true, onNavigate = { nav.navigate(it) }) }
         tab(Tab.MyList, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }) }
-        tab(Tab.Downloads, nav, signOut) { DownloadsScreen(onNavigate = { nav.navigate(it) }) }
+        tab(Tab.Downloads, nav, signOut) { MyListScreen(onNavigate = { nav.navigate(it) }, startOnDownloads = true) }
         tab(Tab.Settings, nav, signOut) { SettingsScreen(repo, onAdmin = { nav.navigate(Routes.ADMIN) }, onDashboard = { nav.navigate(Routes.DASHBOARD) }) }
         tab(Tab.Settings, nav, signOut, route = Routes.DASHBOARD) { com.kettchuptv.tv.ui.screens.DashboardScreen(onBack = { nav.popBackStack() }) }
         tab(Tab.Settings, nav, signOut, route = Routes.ADMIN) { AdminScreen(onBack = { nav.popBackStack() }) }

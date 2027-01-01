@@ -28,7 +28,7 @@ fun DownloadsScreen(onNavigate: (String) -> Unit) {
     val locked by Downloads.locked.collectAsState()
     LaunchedEffect(Unit) { Downloads.checkIn(context) }
     val g = gutter
-    LazyColumn(contentPadding = PaddingValues(start = g, end = g, top = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = g, end = g, top = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Downloads", style = MaterialTheme.typography.headlineLarge, color = K.Text)
             Text("Watch without internet, in Odyssey on this device only. Each download lasts ${Downloads.VALID_MS / 86_400_000} days, " +

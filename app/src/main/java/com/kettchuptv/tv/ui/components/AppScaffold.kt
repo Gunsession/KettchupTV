@@ -62,10 +62,17 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
 /** Top-level frame: side rail on TV, bottom tab bar on compact touch screens. */
 @Composable
 fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, content: @Composable () -> Unit) {
-    val tabs = Tab.entries
-    if (LocalCompact.current) {
+    // Downloads lives inside My List; on phones Search is the bar at the top instead of a tab.
+    val compact = LocalCompact.current
+    val tabs = Tab.entries.filter { it != Tab.Downloads && !(compact && it == Tab.Search) }
+    val lit = if (current == Tab.Downloads) Tab.MyList else current
+    if (compact) {
         Column(Modifier.fillMaxSize().background(K.Ground)) {
-            Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { Column { ServerBanner(); Box(Modifier.weight(1f)) { content() } } }
+            Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { Column {
+                ServerBanner()
+                if (current != Tab.Search && current != Tab.Settings) SearchBarButton { onTab(Tab.Search) }
+                Box(Modifier.weight(1f)) { content() }
+            } }
             Row(
                 Modifier.fillMaxWidth().background(K.Rail).navigationBarsPadding().height(64.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -75,7 +82,7 @@ fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, conte
                         { onTab(t) }, Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(0.dp),
                         color = K.Rail, focusedColor = K.SurfaceHi, focusScale = 1f, outline = false,
                     ) {
-                        val tint = if (t == current) K.Accent else K.TextMuted
+                        val tint = if (t == lit) K.Accent else K.TextMuted
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(t.icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
                             Text(t.label, style = MaterialTheme.typography.labelMedium, color = tint)
@@ -96,7 +103,7 @@ fun AppScaffold(current: Tab, onTab: (Tab) -> Unit, onSignOut: () -> Unit, conte
                     contentDescription = "Odyssey", modifier = Modifier.size(48.dp),
                 )
                 Spacer(Modifier.height(22.dp))
-                tabs.forEach { t -> RailButton(t.icon, t.label, t == current) { onTab(t) } }
+                tabs.forEach { t -> RailButton(t.icon, t.label, t == lit) { onTab(t) } }
                 Spacer(Modifier.weight(1f))
                 if (!com.kettchuptv.tv.BuildConfig.NO_LOGIN)
                     RailButton(Icons.AutoMirrored.Filled.Logout, "Sign out", false, onSignOut)
@@ -121,4 +128,16 @@ fun ServerBanner() {
     Text("Can't reach the Odyssey server right now. Your downloads still play. Retrying\u2026",
         style = androidx.tv.material3.MaterialTheme.typography.bodyMedium, color = K.Ground,
         modifier = Modifier.fillMaxWidth().background(K.Mustard).padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+/** Phones: a search field look-alike at the top of each screen; tapping opens Search. */
+@Composable
+fun SearchBarButton(onClick: () -> Unit) {
+    Pressable(onClick, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(46.dp), shape = RoundedCornerShape(23.dp),
+        color = K.Surface, focusScale = 1f) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = K.TextMuted, modifier = Modifier.size(20.dp))
+            Text("Search movies and series", style = MaterialTheme.typography.bodyLarge, color = K.TextMuted)
+        }
+    }
 }
