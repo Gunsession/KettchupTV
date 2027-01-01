@@ -24,7 +24,12 @@ private val REACTIONS = listOf("\uD83D\uDE02", "\uD83D\uDE31", "\uD83D\uDC4D", "
 
 /** Party badge, recent chat, floating reactions and the reaction / chat bar. */
 @Composable
-fun PartyOverlay(view: PartyView?, recent: List<PartyEvent>, controls: Boolean, onSay: (type: String, text: String) -> Unit, modifier: Modifier = Modifier) {
+fun PartyOverlay(view: PartyView?, recent: List<PartyEvent>, controls: Boolean, onSay: (type: String, text: String) -> Unit, modifier: Modifier = Modifier,
+                 onJoinVoice: () -> Unit = {}) {
+    val voiceOn by com.kettchuptv.tv.data.VoiceChat.on.collectAsState()
+    val muted by com.kettchuptv.tv.data.VoiceChat.muted.collectAsState()
+    val talkers by com.kettchuptv.tv.data.VoiceChat.others.collectAsState()
+    val voiceError by com.kettchuptv.tv.data.VoiceChat.error.collectAsState()
     var chatting by remember { mutableStateOf(false) }
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         view?.let { v ->
@@ -32,6 +37,11 @@ fun PartyOverlay(view: PartyView?, recent: List<PartyEvent>, controls: Boolean, 
                 style = MaterialTheme.typography.labelLarge, color = Color.White,
                 modifier = Modifier.background(Color.Black.copy(alpha = .65f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
         }
+        // While the microphone is live, always say so (even with the controls hidden).
+        if (voiceOn) Text(if (muted) "\uD83D\uDD07 Voice: you're muted" else "\uD83C\uDF99\uFE0F Voice on \u00b7 your mic is live" + if (talkers.isEmpty()) "" else " \u00b7 with ${talkers.joinToString(", ")}",
+            style = MaterialTheme.typography.labelLarge, color = Color.White,
+            modifier = Modifier.background(if (muted) Color.Black.copy(alpha = .65f) else Color(0xFFB3261E).copy(alpha = .85f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp))
+        voiceError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = K.Mustard) }
         // Newest reactions float big; chat lines stay a few seconds.
         recent.filter { it.type == "react" }.takeLast(3).forEach { e ->
             Text("${e.text}  ${e.who}", style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp), color = Color.White)
@@ -44,6 +54,18 @@ fun PartyOverlay(view: PartyView?, recent: List<PartyEvent>, controls: Boolean, 
             REACTIONS.forEach { r ->
                 Pressable({ onSay("react", r) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .55f)) {
                     Text(r, fontSize = 20.sp)
+                }
+            }
+            if (view?.voiceAvailable == true || voiceOn) {
+                if (!voiceOn) Pressable(onJoinVoice, shape = CircleShape, color = Color.Black.copy(alpha = .55f)) {
+                    Text("\uD83C\uDF99\uFE0F Join voice", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                } else {
+                    Pressable({ com.kettchuptv.tv.data.VoiceChat.setMuted(!muted) }, shape = CircleShape, color = Color.Black.copy(alpha = .55f)) {
+                        Text(if (muted) "Unmute mic" else "Mute mic", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
+                    Pressable({ com.kettchuptv.tv.data.VoiceChat.stop() }, shape = CircleShape, color = Color.Black.copy(alpha = .55f)) {
+                        Text("Leave voice", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                    }
                 }
             }
             Pressable({ chatting = true }, shape = CircleShape, color = Color.Black.copy(alpha = .55f)) {

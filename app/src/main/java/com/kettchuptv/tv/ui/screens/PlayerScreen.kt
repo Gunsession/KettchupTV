@@ -295,9 +295,10 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
         var since = 0L
         while (true) {
             val (v, ended) = com.kettchuptv.tv.data.Party.get(id, since)
-            if (ended) { partyNote = "The watch party has ended."; com.kettchuptv.tv.Playback.partyId = null; partyView = null; break }
+            if (ended) { com.kettchuptv.tv.data.VoiceChat.stop(); partyNote = "The watch party has ended."; com.kettchuptv.tv.Playback.partyId = null; partyView = null; break }
             if (v != null) {
                 partyView = v; since = v.seq; if (v.events.isNotEmpty()) partyIncoming = v.events
+                com.kettchuptv.tv.data.VoiceChat.onPoll(v)
                 if (v.isHost) com.kettchuptv.tv.data.Party.state(id, player.currentPosition, player.isPlaying)
                 else {
                     val target = v.state.pos + if (v.state.playing) v.state.ageMs else 0
@@ -309,8 +310,11 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
             delay(if (com.kettchuptv.tv.data.Party.backOff) 5_000 else 1_500)
         }
     }
-    DisposableEffect(partyId) { onDispose { partyId?.let { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.kettchuptv.tv.data.Party.leave(it) } } } }
+    DisposableEffect(partyId) { onDispose { com.kettchuptv.tv.data.VoiceChat.stop(); partyId?.let { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { com.kettchuptv.tv.data.Party.leave(it) } } } }
     val partyRecent = com.kettchuptv.tv.ui.components.rememberRecent(partyIncoming)
+    // Voice: ask for the microphone the first time, then join.
+    fun joinVoice() { val id = partyId ?: return; scope.launch { com.kettchuptv.tv.data.VoiceChat.start(context, id) } }
+    val micAsk = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> if (ok) joinVoice() }
     LaunchedEffect(partyNote) { if (partyNote != null) { delay(5_000); partyNote = null } }
     val sleepSteps = listOf(0, 15, 30, 45, 60, 90)
     var sleepStep by remember { mutableStateOf(0) }
@@ -330,7 +334,7 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
     // Stopped = app fully in the background or the PiP window was closed: pause, don't play unseen.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { saveProgress(); player.pause() } }
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) { saveProgress(); player.pause(); com.kettchuptv.tv.data.VoiceChat.stop() } }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
@@ -427,8 +431,12 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 Icon(Icons.Filled.Close, contentDescription = "Close player", tint = Color.White)
             }
         }
-        if (!mini && !inPip && (partyView != null || partyRecent.isNotEmpty())) com.kettchuptv.tv.ui.components.PartyOverlay(partyView, partyRecent, controls = controlsVisible,
+        if (!mini && !inPip && (partyView != null || partyRecent.isNotEmpty() || com.kettchuptv.tv.data.VoiceChat.on.collectAsState().value)) com.kettchuptv.tv.ui.components.PartyOverlay(partyView, partyRecent, controls = controlsVisible,
             onSay = { t, x -> partyId?.let { id -> scope.launch { com.kettchuptv.tv.data.Party.say(id, t, x) } } },
+            onJoinVoice = {
+                if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) joinVoice()
+                else micAsk.launch(android.Manifest.permission.RECORD_AUDIO)
+            },
             modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 140.dp))
         partyNote?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White,
             modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .7f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(14.dp)) }

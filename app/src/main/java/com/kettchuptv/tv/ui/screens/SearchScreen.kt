@@ -1,5 +1,9 @@
 package com.kettchuptv.tv.ui.screens
 
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+
 import androidx.compose.runtime.collectAsState
 
 import androidx.compose.foundation.BorderStroke
@@ -71,8 +75,10 @@ fun SearchScreen(repo: Repository, onNavigate: (String) -> Unit) {
     val focus = LocalFocusManager.current
 
     Column(Modifier.fillMaxSize().padding(top = if (compact) 16.dp else 32.dp)) {
-        SearchField(query, { query = it }, onDone = { focus.clearFocus() },
-            modifier = Modifier.padding(horizontal = g).widthIn(max = 720.dp).fillMaxWidth())
+        Row(Modifier.padding(horizontal = g).widthIn(max = 780.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SearchField(query, { query = it }, onDone = { focus.clearFocus() }, modifier = Modifier.weight(1f))
+            VoiceSearchButton { heard -> query = heard; focus.clearFocus() }
+        }
         Box(Modifier.fillMaxSize()) {
             when {
                 failed -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -121,5 +127,25 @@ private fun SearchField(value: String, onChange: (String) -> Unit, onDone: () ->
             cursorBrush = SolidColor(K.Accent),
             modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         )
+    }
+}
+
+/** Say a title: Android's own speech recogniser turns it into the search text. Hidden where there is none. */
+@Composable
+private fun VoiceSearchButton(onHeard: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val intent = remember {
+        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say a movie or series")
+    }
+    val available = remember { intent.resolveActivity(context.packageManager) != null }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(onHeard)
+    }
+    if (!available) return
+    com.kettchuptv.tv.ui.components.Pressable({ runCatching { launcher.launch(intent) } }, Modifier.size(56.dp),
+        shape = androidx.compose.foundation.shape.CircleShape, color = K.Surface) {
+        androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Filled.Mic, contentDescription = "Voice search", tint = K.Accent)
     }
 }

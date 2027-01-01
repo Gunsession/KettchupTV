@@ -14,7 +14,11 @@ data class PartyEvent(val seq: Long = 0, val who: String = "", val type: String 
 data class PartyView(
     val id: String = "", val host: String = "", val isHost: Boolean = false, val state: PartyState = PartyState(),
     val members: List<String> = emptyList(), val events: List<PartyEvent> = emptyList(), val seq: Long = 0,
+    val me: String = "", val voice: List<VoiceMember> = emptyList(), val voiceAvailable: Boolean = false, val signals: List<VoiceSignal> = emptyList(),
 )
+data class VoiceMember(val code: String = "", val name: String = "")
+data class VoiceSignal(val from: String = "", val data: String = "")
+data class TurnCreds(val urls: List<String> = emptyList(), val username: String = "", val credential: String = "")
 
 /** Watch parties through the gateway. Positions are milliseconds. */
 object Party {
@@ -56,6 +60,15 @@ object Party {
 
     suspend fun say(id: String, type: String, text: String) = withContext(Dispatchers.IO) {
         runCatching { call("say", mapOf("id" to id, "type" to type, "text" to text)) }
+    }
+
+    /** Joins or leaves the party's voice chat. Returns the server's error code, or null when it worked. */
+    suspend fun voice(id: String, on: Boolean): String? = withContext(Dispatchers.IO) {
+        runCatching { val (c, b) = call("voice", mapOf("id" to id, "on" to on)); if (c == 200) null else (gson.fromJson(b, Map::class.java)["error"] as? String ?: "error") }.getOrDefault("offline")
+    }
+    suspend fun signal(id: String, to: String, data: String) = withContext(Dispatchers.IO) { runCatching { call("signal", mapOf("id" to id, "to" to to, "data" to data)) } }
+    suspend fun turn(id: String): TurnCreds? = withContext(Dispatchers.IO) {
+        runCatching { val (c, b) = call("turn", mapOf("id" to id)); if (c == 200) gson.fromJson(b, TurnCreds::class.java) else null }.getOrNull()
     }
 
     suspend fun leave(id: String) = withContext(Dispatchers.IO) { runCatching { call("leave", mapOf("id" to id)) } }

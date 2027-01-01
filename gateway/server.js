@@ -197,6 +197,9 @@ const server = http.createServer(async (req, res) => {
         if (path === '/party/start') return json(200, { id: party.start(deviceKey, body) });
         if (path === '/party/state') { party.state(deviceKey, body); return json(200, { ok: true }); }
         if (path === '/party/say') { party.say(deviceKey, body); return json(200, { ok: true }); }
+        if (path === '/party/voice') { party.voice(deviceKey, body); return json(200, { ok: true }); }
+        if (path === '/party/signal') { party.signal(deviceKey, body); return json(200, { ok: true }); }
+        if (path === '/party/turn') return json(200, party.credentials(deviceKey, body.id));
         if (path === '/party/leave') { party.leave(deviceKey, body.id); return json(200, { ok: true }); }
       } catch (e) { return json(e.message === 'party_ended' ? 404 : 400, { error: e.message }); }
       return json(404, { error: 'not_found' });

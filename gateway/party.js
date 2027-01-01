@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const devices = require('./devices');
 const presence = require('./presence');
+const turn = require('./turn');
 
 const IDLE_MS = 15 * 60_000;   // a party nobody has touched for 15 min ends
 const MEMBER_MS = 20_000;      // a guest who stops polling for 20 s has left
@@ -19,7 +20,7 @@ function sweep() {
   for (const [id, p] of parties) {
     // Ends when idle, or when the host has stopped polling (app closed or crashed without leaving).
     if (now - p.touched > IDLE_MS || now - (p.members.get(p.host) || 0) > HOST_GONE_MS) { parties.delete(id); continue; }
-    for (const [k, t] of p.members) if (k !== p.host && now - t > MEMBER_MS) p.members.delete(k);
+    for (const [k, t] of p.members) if (k !== p.host && now - t > MEMBER_MS) { p.members.delete(k); p.voice.delete(k); p.signals.delete(k); }
   }
 }
 
@@ -33,6 +34,7 @@ function start(hostKey, b) {
   const now = Date.now();
   parties.set(id, {
     id, host: hostKey, hostName: nameOf(hostKey), touched: now, seq: 0, events: [], members: new Map([[hostKey, now]]),
+    voice: new Set(), signals: new Map(), // voice: device keys in the voice chat; signals: toKey -> [{from, data}]
     media: { url, key: str(b.key, 60), titleKey: str(b.titleKey, 60), title: str(b.title, 120), sub: str(b.sub, 120), image: http(b.image) },
     state: { pos: num(b.pos), playing: true, ts: now },
   });
@@ -69,14 +71,49 @@ function get(key, id, since) {
     id: p.id, host: nameOf(p.host), isHost: p.host === key, media: p.media,
     state: { ...p.state, ageMs: Date.now() - p.state.ts },
     members: [...p.members.keys()].map(nameOf),
+    me: devices.codeOf(key),
+    voice: [...p.voice].map((k) => ({ code: devices.codeOf(k), name: nameOf(k) })),
+    voiceAvailable: turn.available(),
+    signals: (() => { const l = p.signals.get(key) || []; p.signals.delete(key); return l; })(),
     events: p.events.filter((e) => e.seq > s), seq: p.seq,
   };
+}
+
+// --- voice chat: WebRTC signalling between party members, relayed through TURN --------------
+const VOICE_MAX = 10;
+function voice(key, b) {
+  const p = party(b.id);
+  if (!p.members.has(key)) throw new Error('not_in_party');
+  if (b.on) {
+    if (!turn.available()) throw new Error('voice_unavailable');
+    if (!p.voice.has(key) && p.voice.size >= VOICE_MAX) throw new Error('voice_full');
+    p.voice.add(key);
+  } else p.voice.delete(key);
+}
+/** Passes one offer / answer / ICE candidate to another voice member, by device code. */
+function signal(key, b) {
+  const p = party(b.id);
+  if (!p.voice.has(key)) throw new Error('not_in_voice');
+  const to = [...p.voice].find((k) => devices.codeOf(k) === String(b.to || '').toUpperCase());
+  if (!to) throw new Error('not_in_voice');
+  const data = String(b.data || '').slice(0, 16_000);
+  const l = p.signals.get(to) || [];
+  l.push({ from: devices.codeOf(key), data });
+  p.signals.set(to, l.slice(-200));
+}
+/** Short-lived relay credentials, only for members of this party. */
+function credentials(key, id) {
+  const p = party(id);
+  if (!p.members.has(key)) throw new Error('not_in_party');
+  const c = turn.credentials(devices.codeOf(key));
+  if (!c) throw new Error('voice_unavailable');
+  return c;
 }
 
 function leave(key, id) {
   const p = parties.get(String(id || ''));
   if (!p) return;
-  if (p.host === key) parties.delete(p.id); else p.members.delete(key);
+  if (p.host === key) parties.delete(p.id); else { p.members.delete(key); p.voice.delete(key); p.signals.delete(key); }
 }
 
-module.exports = { start, state, say, get, leave };
+module.exports = { start, state, say, get, leave, voice, signal, credentials };

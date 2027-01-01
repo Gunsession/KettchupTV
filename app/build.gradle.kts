@@ -18,8 +18,10 @@ android {
         applicationId = "com.kettchuptv.tv"
         minSdk = 23
         targetSdk = 36
-        versionCode = 424
-        versionName = "2.22.4"
+        versionCode = 430
+        versionName = "2.23.0"
+        // Phones and TVs are ARM; leaving out the x86 copies of WebRTC keeps the download small.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // When kettchup.gatewayBase is set, the app talks to the gateway and skips
         // login entirely (the gateway injects the one shared account). Otherwise it
         // talks to Nova directly and shows the sign-in screen.
@@ -92,6 +94,7 @@ dependencies {
     implementation("androidx.media3:media3-session:1.7.1")
     implementation("com.google.android.gms:play-services-cast-framework:22.1.0")
     implementation("androidx.mediarouter:mediarouter:1.7.0")
+    implementation("io.getstream:stream-webrtc-android:1.3.8")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
 }
