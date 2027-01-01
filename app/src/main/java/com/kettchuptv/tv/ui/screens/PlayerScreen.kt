@@ -367,7 +367,8 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
     // Back (or the arrow) shrinks the video into the mini player instead of stopping it.
     androidx.activity.compose.BackHandler(enabled = !mini) { onMinimize() }
     // The back bar shows and hides together with the playback controls.
-    var controlsVisible by remember { mutableStateOf(true) }
+    // Starts hidden and follows the player's own controls from then on (they begin hidden too).
+    var controlsVisible by remember { mutableStateOf(false) }
     var fit by remember { mutableStateOf(Fit.Fit) }
     var view by remember { mutableStateOf<PlayerView?>(null) }
     val audio = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager }
