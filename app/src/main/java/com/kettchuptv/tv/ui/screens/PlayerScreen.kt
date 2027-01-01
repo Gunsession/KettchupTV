@@ -395,6 +395,8 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                     // CC button: lists the stream's subtitle languages (greyed out when it has none).
                     // The settings gear next to it holds playback speed and audio track.
                     setShowSubtitleButton(true)
+                    // No staged slide-out: the controls vanish in one go, together with our top and bottom bars.
+                    setControllerAnimationEnabled(false)
                     setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
                         controlsVisible = v == View.VISIBLE
                     })
@@ -448,7 +450,7 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 }
             }
         }
-        AnimatedVisibility(controlsVisible && !inPip && !mini, Modifier.align(Alignment.TopStart), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(controlsVisible && !inPip && !mini, Modifier.align(Alignment.TopStart), enter = fadeIn(androidx.compose.animation.core.tween(120)), exit = fadeOut(androidx.compose.animation.core.tween(120))) {
             Row(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .75f), Color.Transparent)))
@@ -462,9 +464,13 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 }
                 Text(title, style = MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
-                Pressable({ setVol(if (vol > 0) 0 else lastVol) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
-                    Icon(if (vol == 0) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = if (vol == 0) "Unmute" else "Mute", tint = Color.White)
+                // Mute: crossed-out speaker + word, so it can't be mistaken for volume up.
+                Pressable({ setVol(if (vol > 0) 0 else lastVol) }, shape = CircleShape, color = if (vol == 0) K.Accent.copy(alpha = .35f) else Color.Black.copy(alpha = .35f)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.AutoMirrored.Filled.VolumeOff, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (vol == 0) "Unmute" else "Mute", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                    }
                 }
                 Pressable({ setVol(vol - 1) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.AutoMirrored.Filled.VolumeDown, contentDescription = "Volume down", tint = Color.White)
@@ -488,7 +494,7 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 }, Modifier.size(44.dp))
             }
         }
-        AnimatedVisibility(controlsVisible && !inPip && !mini, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp), enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(controlsVisible && !inPip && !mini, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp), enter = fadeIn(androidx.compose.animation.core.tween(120)), exit = fadeOut(androidx.compose.animation.core.tween(120))) {
             // Extras sit above the seek bar so the top bar stays simple: back, title, volume.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (key.isNotBlank()) Pressable({ inviting = true }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
