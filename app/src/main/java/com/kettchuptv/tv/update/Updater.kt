@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  * [APK_NAME]; installed apps offer it on next launch. Android always asks the user to confirm.
  */
 object Updater {
-    const val REPO = "Gunsession/KettchupTV"
+    const val REPO = "Gunsession/Odyssey"
     const val APK_NAME = "Odyssey.apk"
 
     data class Release(val version: String, val apkUrl: String, val notes: String)
