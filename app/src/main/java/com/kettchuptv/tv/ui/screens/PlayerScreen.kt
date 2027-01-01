@@ -426,10 +426,10 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
         }
         if (!mini && !inPip && (partyView != null || partyRecent.isNotEmpty())) com.kettchuptv.tv.ui.components.PartyOverlay(partyView, partyRecent, controls = controlsVisible,
             onSay = { t, x -> partyId?.let { id -> scope.launch { com.kettchuptv.tv.data.Party.say(id, t, x) } } },
-            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 80.dp))
+            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 140.dp))
         partyNote?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White,
             modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .7f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(14.dp)) }
-        if (!mini && !inPip) Column(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 96.dp), horizontalAlignment = Alignment.End,
+        if (!mini && !inPip) Column(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 150.dp), horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             castingTo?.let { Text("Playing on $it", style = MaterialTheme.typography.titleMedium, color = Color.White,
                 modifier = Modifier.background(Color.Black.copy(alpha = .7f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(12.dp)) }
@@ -475,11 +475,22 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                 Pressable({ setVol(vol + 1) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Volume up", tint = Color.White)
                 }
+                if (activity != null && Pip.supported(activity)) {
+                    Pressable({ Pip.enter(activity) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
+                        Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White)
+                    }
+                }
                 if (cast != null && !offline && com.kettchuptv.tv.ui.components.LocalCompact.current) androidx.compose.ui.viewinterop.AndroidView({ ctx ->
                     androidx.mediarouter.app.MediaRouteButton(android.view.ContextThemeWrapper(ctx, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)).also {
                         com.google.android.gms.cast.framework.CastButtonFactory.setUpMediaRouteButton(ctx.applicationContext, it)
+                        it.dialogFactory = com.kettchuptv.tv.CastDialogs.Factory()
                     }
                 }, Modifier.size(44.dp))
+            }
+        }
+        AnimatedVisibility(controlsVisible && !inPip && !mini, Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp), enter = fadeIn(), exit = fadeOut()) {
+            // Extras sit above the seek bar so the top bar stays simple: back, title, volume.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (key.isNotBlank()) Pressable({ inviting = true }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Icon(Icons.Filled.GroupAdd, contentDescription = "Watch together", tint = Color.White)
                 }
@@ -503,12 +514,6 @@ fun PlayerScreen(url: String, title: String, key: String, startMs: Long = -1, mi
                         }
                     }
                 }
-                if (activity != null && Pip.supported(activity)) {
-                    Pressable({ Pip.enter(activity) }, Modifier.size(44.dp), shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
-                        Icon(Icons.Filled.PictureInPictureAlt, contentDescription = "Picture in picture", tint = Color.White)
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
                 Pressable({ fit = Fit.entries[(fit.ordinal + 1) % Fit.entries.size]; view?.showController() },
                     shape = CircleShape, color = Color.Black.copy(alpha = .35f)) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
