@@ -134,7 +134,7 @@ async function admin(req, res, path, selfKey, device) {
   if (path === '/admin/devices' && req.method === 'GET') return json(200, { self: devices.codeOf(selfKey), ...withWatching(devices.listAll()) });
   if (req.method !== 'POST') return json(405, { error: 'method' });
   let body = {};
-  try { body = JSON.parse(await readBody(req) || '{}'); } catch (_) {}
+  try { body = JSON.parse(await readBody(req) || '{}') || {}; } catch (_) {}
   const code = String(body.code || '');
   try {
     if (path === '/admin/approve') devices.approve(code, String(body.label || '').slice(0, 60));
@@ -177,7 +177,7 @@ const server = http.createServer(async (req, res) => {
       if (path === '/social/invites') return json(200, social.mine(deviceKey));
       if (req.method !== 'POST') return json(405, { error: 'method' });
       let body = {};
-      try { body = JSON.parse(await readBody(req) || '{}'); } catch (_) {}
+      try { body = JSON.parse(await readBody(req) || '{}') || {}; } catch (_) {}
       try {
         if (path === '/social/invite') return json(200, { ok: true, sent: social.invite(deviceKey, body) });
         if (path === '/social/dismiss') { social.dismiss(deviceKey, body.id); return json(200, { ok: true }); }
