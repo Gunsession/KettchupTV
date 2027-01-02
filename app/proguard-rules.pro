@@ -1,6 +1,10 @@
 # Names are scrambled everywhere except where reflection needs them.
 # JSON (Gson) reads and writes fields by name.
 -keepclassmembers class com.odyssey.tv.** { <fields>; }
+# Our Gson models are only ever created by reflection, so R8 sees no constructor
+# call and makes them abstract -> "abstract classes can't be instantiated". Keeping
+# their constructors keeps them concrete and instantiable. (Names still obfuscated.)
+-keep,allowobfuscation class com.odyssey.tv.data.** { <init>(...); }
 -keep class com.odyssey.tv.data.model.** { *; }
 -keepattributes Signature, *Annotation*, InnerClasses, EnclosingMethod
 # R8 full mode drops the generic signature of anonymous TypeToken subclasses unless
