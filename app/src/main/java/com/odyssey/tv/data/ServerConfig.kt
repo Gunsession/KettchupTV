@@ -41,10 +41,13 @@ object ServerConfig {
     suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
         if (!BuildConfig.NO_LOGIN) return@withContext
         // Try each source in order; the first that answers with a usable address wins.
+        val deviceKey = Session(context).deviceKey
         val fetched = CONFIG_URLS.firstNotNullOfOrNull { base ->
             runCatching {
                 val conn = (URL("$base?t=${System.currentTimeMillis() / 60_000}").openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10_000; readTimeout = 10_000; useCaches = false
+                    // Our server may gate the file behind an approved device; GitHub must not see the key.
+                    if (base.startsWith(Updater.HOSTED)) setRequestProperty("X-Device-Key", deviceKey)
                 }
                 conn.inputStream.bufferedReader().use { r ->
                     JsonParser.parseString(r.readText()).asJsonObject.get("gatewayBase")?.asString

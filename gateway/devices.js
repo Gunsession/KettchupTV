@@ -104,4 +104,4 @@ function setAdmin(code, on, selfKey) {
 function setKids(code, on) { const a = read(DEVICES); const key = one(a, code); a[key].kids = !!on; write(DEVICES, a); }
 function rename(code, label) { const a = read(DEVICES); const key = one(a, code); a[key].label = String(label || '').slice(0, 60); write(DEVICES, a); }
 
-module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, codeOf, listAll, approve, deny, revoke, rename, setAdmin, setKids, seen: () => seen };
+module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, approved, codeOf, listAll, approve, deny, revoke, rename, setAdmin, setKids, seen: () => seen };

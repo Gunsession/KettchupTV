@@ -95,7 +95,10 @@ class OdysseyApp : Application() {
             runCatching { Integrity.postCrash(ServerConfig.root, deviceKeyForCrash, report) }
             previous?.uncaughtException(t, e)
         }
-        // Gateway address: cached value now, fresh copy from GitHub in the background.
+        // Updates to our own server are sent with this device key so /app can sit behind
+        // an approved-device gate; it is never sent to GitHub or any other host.
+        com.odyssey.tv.update.Updater.deviceKey = deviceKeyForCrash
+        // Gateway address: cached value now, fresh copy from our server (then GitHub) in the background.
         ServerConfig.init(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { ServerConfig.refresh(this@OdysseyApp) }
         Library.init(this)

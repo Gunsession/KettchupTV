@@ -186,6 +186,13 @@ const server = http.createServer(async (req, res) => {
     // Public app download (no device key): the self-update endpoint and a direct APK link.
     // Files live in APP_DIR (default data/app): Odyssey.apk + latest.json. Only those names
     // are served, so there is no path traversal. /app and /app/ redirect to the APK.
+    // nginx gates /app with auth_request to this: 204 for an approved device key, else 401.
+    // Read-only — it never records an unknown key as pending, so probing /app can't enroll.
+    if (path === '/app-auth') {
+      const key = String(req.headers['x-device-key'] || '').toLowerCase();
+      if (key && devices.approved()[key]) { res.writeHead(204); return res.end(); }
+      res.writeHead(401); return res.end();
+    }
     if (path === '/app' || path === '/app/') {
       res.writeHead(302, { Location: '/app/Odyssey.apk' });
       return res.end();

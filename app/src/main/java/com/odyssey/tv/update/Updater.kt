@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.google.gson.JsonParser
 import com.odyssey.tv.BuildConfig
+import com.odyssey.tv.data.ServerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -25,6 +26,19 @@ object Updater {
     const val APK_NAME = "Odyssey.apk"
     /** Where the app is hosted: staff install from here and updates come from here. */
     const val HOSTED = "https://odyssey.novocommunications.net/app/"
+
+    /** This install's device key, set at startup. Sent on requests to our own host only
+     *  (so /app can sit behind an approved-device gate) — never to GitHub or anywhere else. */
+    @Volatile var deviceKey: String = ""
+
+    private fun hostOf(u: String): String? = runCatching { java.net.URI(u).host }.getOrNull()
+    /** True only when [u] is on our hosting server or the current gateway host. */
+    private fun isOurHost(u: String): Boolean {
+        val h = hostOf(u) ?: return false
+        return h.equals(hostOf(HOSTED), true) || h.equals(hostOf(ServerConfig.root), true)
+    }
+    private fun Request.Builder.deviceKeyIfOurs(url: String): Request.Builder =
+        if (deviceKey.isNotEmpty() && isOurHost(url)) header("X-Device-Key", deviceKey) else this
 
     data class Release(val version: String, val apkUrl: String, val notes: String)
 
@@ -43,7 +57,7 @@ object Updater {
     }
 
     private fun checkHosted(): Release? {
-        val req = Request.Builder().url(HOSTED + "latest.json").build()
+        val req = Request.Builder().url(HOSTED + "latest.json").deviceKeyIfOurs(HOSTED + "latest.json").build()
         http.newCall(req).execute().use { res ->
             check(res.isSuccessful) { "HTTP ${res.code}" }
             val o = JsonParser.parseString(res.body!!.string()).asJsonObject
@@ -77,7 +91,7 @@ object Updater {
     suspend fun download(context: Context, r: Release, onProgress: (Progress) -> Unit): File = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
         val out = File(dir, "odyssey-${r.version}.apk")
-        http.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { res ->
+        http.newCall(Request.Builder().url(r.apkUrl).deviceKeyIfOurs(r.apkUrl).build()).execute().use { res ->
             check(res.isSuccessful) { "Download failed (${res.code})" }
             val body = res.body!!
             val total = body.contentLength().takeIf { it > 0 }
