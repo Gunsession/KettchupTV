@@ -1,7 +1,8 @@
 package com.odyssey.tv.data
 
 import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,19 +34,21 @@ object Stats {
     private var headers: Map<String, String> = emptyMap()
     private val gson = Gson()
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
-    private val type = object : TypeToken<Map<String, TitleStats>>() {}.type
 
     fun init(h: Map<String, String>) { headers = h }
 
     private val _live = MutableStateFlow<List<LiveViewer>>(emptyList())
     val live: StateFlow<List<LiveViewer>> = _live
-    private val liveType = object : TypeToken<List<LiveViewer>>() {}.type
 
     suspend fun refreshLive() = withContext(Dispatchers.IO) {
         val root = ServerConfig.root.ifEmpty { return@withContext }
         runCatching {
             http.newCall(request(root + "stats/live")).execute().use { r ->
-                if (r.isSuccessful) _live.value = gson.fromJson<List<LiveViewer>>(r.body!!.string(), liveType).filter { it.url.isNotBlank() }
+                // Parse each element with the concrete class so obfuscation can never turn
+                // the list into LinkedTreeMap values (which would throw ClassCastException).
+                if (r.isSuccessful) _live.value = gson.fromJson(r.body!!.string(), JsonArray::class.java)
+                    .mapNotNull { runCatching { gson.fromJson(it, LiveViewer::class.java) }.getOrNull() }
+                    .filter { it.url.isNotBlank() }
             }
         }
     }
@@ -59,7 +62,10 @@ object Stats {
         val root = ServerConfig.root.ifEmpty { return@withContext }
         runCatching {
             http.newCall(request(root + "stats/titles")).execute().use { r ->
-                if (r.isSuccessful) _titles.value = gson.fromJson(r.body!!.string(), type)
+                // Build the map from a JsonObject and parse each value with the concrete
+                // class, so obfuscation can't leave LinkedTreeMap values (ClassCastException).
+                if (r.isSuccessful) _titles.value = gson.fromJson(r.body!!.string(), JsonObject::class.java)
+                    .entrySet().associate { (k, v) -> k to gson.fromJson(v, TitleStats::class.java) }
             }
         }
     }

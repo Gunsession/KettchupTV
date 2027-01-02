@@ -3,8 +3,11 @@
 -keepclassmembers class com.odyssey.tv.** { <fields>; }
 -keep class com.odyssey.tv.data.model.** { *; }
 -keepattributes Signature, *Annotation*, InnerClasses, EnclosingMethod
--keep class com.google.gson.reflect.TypeToken { *; }
--keep class * extends com.google.gson.reflect.TypeToken
+# R8 full mode drops the generic signature of anonymous TypeToken subclasses unless
+# they are kept with allowobfuscation; without it Gson reads Map/List values as
+# LinkedTreeMap and the cast to our model throws ClassCastException. (Gson's own R8 rules.)
+-keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
+-keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
 # Cast looks this up by the name in the manifest.
 -keep class com.odyssey.tv.CastOptionsProvider { *; }
 # Voice chat's native library calls back into these classes by name.
