@@ -36,6 +36,8 @@ const DEVICE_ID = process.env.NOVA_DEVICE_ID || 'odyssey-gateway-01';
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const HOST = process.env.HOST || '0.0.0.0';
 const DEVICE_CHECK = (process.env.DEVICE_CHECK || 'on').toLowerCase() !== 'off';
+// Where the public app download lives (Odyssey.apk + latest.json). Served at /app/.
+const APP_DIR = process.env.APP_DIR || require('path').join(__dirname, 'data', 'app');
 const UPSTREAM_TIMEOUT = parseInt(process.env.UPSTREAM_TIMEOUT_MS || '20000', 10);
 
 const PW_HASH = PASSWORD ? crypto.createHash('md5').update(PASSWORD).digest('hex') : '';
@@ -179,6 +181,26 @@ const server = http.createServer(async (req, res) => {
     if (path === '/' || path === '/health') {
       return send(res, 200, 'application/json',
         JSON.stringify({ ok: true, service: 'odyssey-gateway', account: EMAIL ? 'configured' : 'missing' }));
+    }
+
+    // Public app download (no device key): the self-update endpoint and a direct APK link.
+    // Files live in APP_DIR (default data/app): Odyssey.apk + latest.json. Only those names
+    // are served, so there is no path traversal. /app and /app/ redirect to the APK.
+    if (path === '/app' || path === '/app/') {
+      res.writeHead(302, { Location: '/app/Odyssey.apk' });
+      return res.end();
+    }
+    if (path.startsWith('/app/')) {
+      const fs = require('fs'), nodePath = require('path');
+      const name = path.slice('/app/'.length);
+      const allowed = { 'Odyssey.apk': 'application/vnd.android.package-archive', 'latest.json': 'application/json' };
+      const ctype = allowed[name];
+      if (!ctype) return send(res, 404, 'application/json', JSON.stringify({ error: 'not_found', path }));
+      const file = nodePath.join(APP_DIR, name);
+      if (!fs.existsSync(file)) return send(res, 404, 'application/json', JSON.stringify({ error: 'not_found', path }));
+      const body = fs.readFileSync(file);
+      res.writeHead(200, { 'Content-Type': ctype, 'Content-Length': body.length, 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
+      return res.end(req.method === 'HEAD' ? undefined : body);
     }
 
     const deviceKey = String(req.headers['x-device-key'] || '').toLowerCase();
