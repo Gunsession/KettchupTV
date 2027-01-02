@@ -197,10 +197,15 @@ const server = http.createServer(async (req, res) => {
       const ctype = allowed[name];
       if (!ctype) return send(res, 404, 'application/json', JSON.stringify({ error: 'not_found', path }));
       const file = nodePath.join(APP_DIR, name);
-      if (!fs.existsSync(file)) return send(res, 404, 'application/json', JSON.stringify({ error: 'not_found', path }));
-      const body = fs.readFileSync(file);
-      res.writeHead(200, { 'Content-Type': ctype, 'Content-Length': body.length, 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
-      return res.end(req.method === 'HEAD' ? undefined : body);
+      let stat;
+      try { stat = fs.statSync(file); } catch (_) { return send(res, 404, 'application/json', JSON.stringify({ error: 'not_found', path })); }
+      res.writeHead(200, { 'Content-Type': ctype, 'Content-Length': stat.size, 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
+      // Stream from disk so a big APK is never held in memory (many parallel downloads
+      // would otherwise restart the capped gateway). HEAD sends headers only.
+      if (req.method === 'HEAD') return res.end();
+      const stream = fs.createReadStream(file);
+      stream.on('error', () => { try { res.destroy(); } catch (_) {} });
+      return stream.pipe(res);
     }
 
     const deviceKey = String(req.headers['x-device-key'] || '').toLowerCase();
