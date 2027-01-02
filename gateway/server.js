@@ -193,7 +193,7 @@ const server = http.createServer(async (req, res) => {
     if (path.startsWith('/app/')) {
       const fs = require('fs'), nodePath = require('path');
       const name = path.slice('/app/'.length);
-      const allowed = { 'Odyssey.apk': 'application/vnd.android.package-archive', 'latest.json': 'application/json' };
+      const allowed = { 'Odyssey.apk': 'application/vnd.android.package-archive', 'latest.json': 'application/json', 'config.json': 'application/json' };
       const ctype = allowed[name];
       if (!ctype) return send(res, 404, 'application/json', JSON.stringify({ error: 'not_found', path }));
       const file = nodePath.join(APP_DIR, name);

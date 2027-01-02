@@ -12,13 +12,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Where the gateway lives. Read from config.json in the GitHub repo on every launch,
- * so moving the gateway to a new host needs no new APK: edit config.json and every
- * installed app switches over. The last value is cached for offline starts; the
- * address built into the APK is the fallback.
+ * Where the gateway lives. Read from config.json on every launch, so moving the gateway
+ * to a new host needs no new APK: edit config.json and every installed app switches over.
+ * Our own server is read first (so the switch still works once the GitHub repo is private);
+ * the GitHub copy is a fallback for as long as the repo stays public. The last value is
+ * cached for offline starts; the address built into the APK is the final fallback.
  */
 object ServerConfig {
-    private const val CONFIG_URL = "https://raw.githubusercontent.com/${Updater.REPO}/main/config.json"
+    // Our server first; GitHub raw second. A planned move is announced by the current
+    // server before it goes away, so a new host reaches every app without a new APK.
+    private val CONFIG_URLS = listOf(
+        Updater.HOSTED + "config.json",
+        "https://raw.githubusercontent.com/${Updater.REPO}/main/config.json",
+    )
     private const val PREF = "gateway_root"
 
     @Volatile var root: String = BuildConfig.GATEWAY_ROOT
@@ -34,14 +40,17 @@ object ServerConfig {
 
     suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
         if (!BuildConfig.NO_LOGIN) return@withContext
-        val fetched = runCatching {
-            val conn = (URL("$CONFIG_URL?t=${System.currentTimeMillis() / 60_000}").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000; readTimeout = 10_000; useCaches = false
-            }
-            conn.inputStream.bufferedReader().use { r ->
-                JsonParser.parseString(r.readText()).asJsonObject.get("gatewayBase")?.asString
-            }.also { conn.disconnect() }
-        }.getOrNull()?.let(::normalise) ?: return@withContext
+        // Try each source in order; the first that answers with a usable address wins.
+        val fetched = CONFIG_URLS.firstNotNullOfOrNull { base ->
+            runCatching {
+                val conn = (URL("$base?t=${System.currentTimeMillis() / 60_000}").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10_000; readTimeout = 10_000; useCaches = false
+                }
+                conn.inputStream.bufferedReader().use { r ->
+                    JsonParser.parseString(r.readText()).asJsonObject.get("gatewayBase")?.asString
+                }.also { conn.disconnect() }
+            }.getOrNull()?.let(::normalise)
+        } ?: return@withContext
         if (fetched != root) {
             root = fetched
             prefs(context).edit().putString(PREF, fetched).apply()
