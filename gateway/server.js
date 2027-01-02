@@ -190,7 +190,7 @@ const server = http.createServer(async (req, res) => {
     // Read-only — it never records an unknown key as pending, so probing /app can't enroll.
     if (path === '/app-auth') {
       const key = String(req.headers['x-device-key'] || '').toLowerCase();
-      if (key && devices.approved()[key]) { res.writeHead(204); return res.end(); }
+      if (devices.isApproved(key)) { res.writeHead(204); return res.end(); }
       res.writeHead(401); return res.end();
     }
     if (path === '/app' || path === '/app/') {

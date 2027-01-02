@@ -32,6 +32,10 @@ function approved() {
 
 const codeOf = (key) => key.slice(0, 6).toUpperCase();
 
+// A key counts as approved only if it has our format AND is an own property of the
+// approved map — never a built-in like "constructor" or "__proto__".
+function isApproved(key) { return KEY_RE.test(key) && Object.hasOwn(approved(), key); }
+
 // Pending writes are throttled per key so a blocked app polling doesn't hammer the disk.
 const lastNoted = new Map();
 function notePending(key, name, ip, version) {
@@ -61,7 +65,7 @@ setInterval(() => { if (seenDirty) { seenDirty = false; write(SEEN, seen); } }, 
 function check(key, name, ip, version) {
   if (!key) return { ok: false, status: 401, body: { error: 'device_key_missing' } };
   if (!KEY_RE.test(key)) return { ok: false, status: 401, body: { error: 'device_key_invalid' } };
-  const d = approved()[key];
+  const d = isApproved(key) ? approved()[key] : undefined;
   if (d) { noteSeen(key, name, ip, version); return { ok: true, device: d }; }
   notePending(key, name, ip, version);
   return { ok: false, status: 403, body: { error: 'device_not_approved', code: codeOf(key) } };
@@ -104,4 +108,4 @@ function setAdmin(code, on, selfKey) {
 function setKids(code, on) { const a = read(DEVICES); const key = one(a, code); a[key].kids = !!on; write(DEVICES, a); }
 function rename(code, label) { const a = read(DEVICES); const key = one(a, code); a[key].label = String(label || '').slice(0, 60); write(DEVICES, a); }
 
-module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, approved, codeOf, listAll, approve, deny, revoke, rename, setAdmin, setKids, seen: () => seen };
+module.exports = { DATA_DIR, DEVICES, PENDING, read, write, check, approved, isApproved, codeOf, listAll, approve, deny, revoke, rename, setAdmin, setKids, seen: () => seen };
